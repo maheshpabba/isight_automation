@@ -1,0 +1,284 @@
+---
+# Fetch Server Profiles via REST API
+- name: Fetch all Server Profiles via REST API
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: "/server/Profiles"
+    query_params:
+      $top: 1000
+      $expand: "Organization,AssignedServer,SrcTemplate,PolicyBucket"
+    return_list: true
+  register: server_profiles_all_result
+  when: profile_operation == "fetch"
+
+- name: Transform Server Profiles Data
+  set_fact:
+    transformed_server_profiles: |
+      {%- set profiles_list = [] -%}
+      {%- if server_profiles_all_result.api_response is defined -%}
+        {%- if server_profiles_all_result.api_response is iterable and server_profiles_all_result.api_response is not string -%}
+          {%- set profiles_data = server_profiles_all_result.api_response -%}
+        {%- elif server_profiles_all_result.api_response.Results is defined -%}
+          {%- set profiles_data = server_profiles_all_result.api_response.Results -%}
+        {%- else -%}
+          {%- set profiles_data = [server_profiles_all_result.api_response] -%}
+        {%- endif -%}
+        {%- for profile in profiles_data -%}
+          {%- set transformed_profile = {
+            'name': profile.get('Name', ''),
+            'description': profile.get('Description', ''),
+            'moid': profile.get('Moid', ''),
+            'organization': profile.get('Organization', {}).get('Moid', ''),
+            'organization_name': profile.get('Organization', {}).get('Name', 'default'),
+            'tags': profile.get('Tags', []),
+            'others': {
+              'class_id': profile.get('ClassId', ''),
+              'object_type': profile.get('ObjectType', ''),
+              'assigned_server': profile.get('AssignedServer', {}),
+              'src_template': profile.get('SrcTemplate', {}),
+              'policy_bucket': profile.get('PolicyBucket', []),
+              'config_context': profile.get('ConfigContext', {}),
+              'type': profile.get('Type', ''),
+              'target_platform': profile.get('TargetPlatform', '')
+            }
+          } -%}
+          {%- set _ = profiles_list.append(transformed_profile) -%}
+        {%- endfor -%}
+      {%- endif -%}
+      {{ profiles_list }}
+  when: profile_operation == "fetch" and server_profiles_all_result.api_response is defined
+
+# Get Organization Moid for Server Profile creation  
+- name: "Get Organization Moid for {{ server_profile.organization | default('default') }}"
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: "/organization/Organizations"
+    query_params:
+      "$filter": "Name eq '{{ server_profile.organization | default('default') }}'"
+  register: org_response
+  loop: "{{ intersight_profiles['ServerProfile'] | default([]) }}"
+  loop_control:
+    loop_var: server_profile
+  when: profile_operation == "deploy" and intersight_profiles['ServerProfile'] is defined
+
+# Get Source Template for Server Profile creation
+- name: "Get Server Template: {{ server_profile.server_template }}"
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: "/server/ProfileTemplates"
+    query_params:
+      "$filter": "Name eq '{{ server_profile.server_template }}'"
+  register: server_template_response
+  loop: "{{ intersight_profiles['ServerProfile'] | default([]) }}"
+  loop_control:
+    loop_var: server_profile
+    extended: yes
+  when: profile_operation == "deploy" and intersight_profiles['ServerProfile'] is defined and server_profile.server_template is defined
+
+# Create Server Profile and derive policies from template using bulk MoCloners
+- name: "Create and Derive Profile: {{ server_profile.name }} from Template"
+  vars:
+    organization_moid: "{{ org_response.results[ansible_loop.index0].api_response.Moid }}"
+    server_template_moid: "{{ server_template_response.results[ansible_loop.index0].api_response.Moid }}"
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: /bulk/MoCloners
+    update_method: post
+    api_body:
+      Sources:
+        - ClassId: "mo.MoRef"
+          ObjectType: "server.ProfileTemplate"
+          Moid: "{{ server_template_moid }}"
+      Targets:
+        - Name: "{{ server_profile.name }}"
+          ObjectType: "server.Profile"
+          Organization:
+            Moid: "{{ organization_moid }}"
+          ClassId: "server.Profile"
+    state: present
+  loop: "{{ intersight_profiles['ServerProfile'] | default([]) }}"
+  loop_control:
+    loop_var: server_profile
+    extended: yes
+  when: profile_operation == "deploy" and intersight_profiles['ServerProfile'] is defined and server_template_moid is defined
+
+- name: "Get server MOID directly by name: {{ node_profile_mapping.node1.server }}"
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: "/compute/PhysicalSummaries"
+    query_params:
+      $filter: "Name eq '{{ node_profile_mapping.node1.server }}'"
+  register: server_info
+  when:
+    - deploy == true
+    - node_profile_mapping is defined
+    - node_profile_mapping.node1 is defined
+    - node_profile_mapping.node1.server is defined
+
+- name: "Debug: Show found server details"
+  debug:
+    msg: |
+      Found Server:
+      - Name: {{ server_info.api_response.Name }}
+      - MOID: {{ server_info.api_response.Moid }}
+      - ObjectType: {{ server_info.api_response.SourceObjectType }}
+      - Platform: {{ server_info.api_response.PlatformType }}
+  when:
+    - deploy == true
+    - server_info is defined
+    - server_info.api_response is defined
+
+# Check profile's target platform before assignment
+- name: "Get Profile Details: {{ node_profile_mapping.node1.profile }}"
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: "/server/Profiles"
+    query_params:
+      $filter: "Name eq '{{ node_profile_mapping.node1.profile }}'"
+  register: profile_details
+  when:
+    - deploy == true
+    - node_profile_mapping is defined
+    - node_profile_mapping.node1 is defined
+
+- name: "Debug: Compare Server vs Profile Platforms"
+  debug:
+    msg: |
+      Platform Comparison:
+      Server Platform: {{ server_info.api_response.PlatformType }}
+      Profile Target Platform: {{ profile_details.api_response.TargetPlatform | default('Not Set') }}
+      Server ObjectType: {{ server_info.api_response.SourceObjectType }}
+      Profile ObjectType: {{ profile_details.api_response.ObjectType | default('Not Set') }}
+  when:
+    - deploy == true
+    - server_info is defined
+    - server_info.api_response is defined
+    - profile_details is defined
+    - profile_details.api_response is defined
+
+# Map server platform to profile target platform
+- name: "Set correct target platform"
+  set_fact:
+    target_platform: >-
+      {%- if server_info.api_response.PlatformType in ['IMCBlade', 'Blade'] -%}
+      FIAttached
+      {%- elif server_info.api_response.PlatformType in ['IMCRack', 'Rack'] -%}
+      Standalone
+      {%- else -%}
+      FIAttached
+      {%- endif -%}
+  when:
+    - deploy == true
+    - server_info is defined
+    - server_info.api_response is defined
+
+- name: "Debug: Show platform mapping"
+  debug:
+    msg: |
+      Platform Mapping:
+      Server PlatformType: {{ server_info.api_response.PlatformType }}
+      Mapped Target Platform: {{ target_platform }}
+  when:
+    - deploy == true
+    - server_info is defined
+    - target_platform is defined
+
+# Update profile target platform to match server if needed
+- name: "Update Profile Target Platform: {{ node_profile_mapping.node1.profile }}"
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: "/server/Profiles"
+    query_params:
+      $filter: "Name eq '{{ node_profile_mapping.node1.profile }}'"
+    api_body:
+      Name: "{{ node_profile_mapping.node1.profile }}"
+      TargetPlatform: "{{ target_platform }}"
+    state: present
+  when:
+    - deploy == true
+    - server_info is defined
+    - server_info.api_response is defined
+    - profile_details is defined
+    - profile_details.api_response is defined
+    - target_platform is defined
+    - profile_details.api_response.TargetPlatform != target_platform
+
+# Assign Server Profile to Physical Server
+- name: "Assign Server Profile"
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: "/server/Profiles"
+    query_params:
+      $filter: "Name eq '{{ node_profile_mapping.node1.profile }}'"
+    api_body:
+      Name: "{{ node_profile_mapping.node1.profile }}"
+      AssignedServer:
+        Moid: "{{ server_info.api_response.Moid }}"
+        ObjectType: "{{ server_info.api_response.SourceObjectType }}"
+    state: present
+  when: 
+    - assign == true and deploy == true
+    - server_info is defined
+    - server_info.api_response is defined
+    - node_profile_mapping is defined
+    - node_profile_mapping.node1 is defined
+
+# Wait for assignment to complete before deployment
+- name: "Wait for server assignment to complete"
+  pause:
+    seconds: 60
+    prompt: "Waiting for server assignment to be processed by Intersight before deployment..."
+  when: 
+    - deploy == true 
+    - server_info is defined
+    - server_info.api_response is defined
+
+# Deploy Server Profile
+- name: "Deploy Server Profile"
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: "/server/Profiles"
+    query_params:
+      $filter: "Name eq '{{ node_profile_mapping.node1.profile }}'"
+    api_body:
+      Action: "Deploy"
+    state: present
+  when: 
+    - deploy == true 
+    - node_profile_mapping is defined
+    - node_profile_mapping.node1 is defined
+
+# Display server assignment results
+- name: "Final Server Assignment Summary"
+  debug:
+    msg: |
+      Server Profile Assignment Summary:
+      {% if server_info is defined and server_info.api_response is defined %}
+      - Profile: {{ node_profile_mapping.node1.profile }}
+      - Server: {{ server_info.api_response.Name }}
+      - Server MOID: {{ server_info.api_response.Moid }}
+      - ObjectType: {{ server_info.api_response.SourceObjectType }}
+      - Platform: {{ server_info.api_response.PlatformType }}
+      {% else %}
+      No server assignment completed.
+      {% endif %}
+  when: 
+    - node_profile_mapping is defined

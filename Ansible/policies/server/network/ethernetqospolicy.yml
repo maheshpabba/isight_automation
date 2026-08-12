@@ -1,0 +1,81 @@
+---
+# Deploy Ethernet QoS Policy from merged configuration
+- name: "Deploy Ethernet QoS Policy: {{ ethernet_qos_policy.name }}"
+  vars:
+    # Parse JSON configuration from 'others' field
+    qos_config: >-
+      {%- if ethernet_qos_policy.others is defined -%}
+        {%- if ethernet_qos_policy.others is string -%}
+          {{ ethernet_qos_policy.others | from_json }}
+        {%- else -%}
+          {{ ethernet_qos_policy.others }}
+        {%- endif -%}
+      {%- else -%}
+        {}
+      {%- endif -%}
+    
+    # Extract configuration values with defaults
+    priority: "{{ qos_config.priority | default('Best Effort') }}"
+    burst: "{{ qos_config.burst | default(1024) }}"
+    mtu: "{{ qos_config.mtu | default(1500) }}"
+    trust_host_cos: "{{ qos_config.trust_host_cos | default('true') }}"
+
+  cisco.intersight.intersight_ethernet_qos_policy:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    organization: "{{ ethernet_qos_policy.organization | default('default') }}"
+    name: "{{ ethernet_qos_policy.name }}"
+    description: "{{ ethernet_qos_policy.description | default('Ethernet QoS policy created with Ansible') }}"
+    priority: "{{ priority }}"
+    burst: "{{ burst }}"
+    mtu: "{{ mtu }}"
+    trust_host_cos: "{{ trust_host_cos }}"
+    state: "{{ state | default('present') }}"
+  register: ethernet_qos_policy_create_result
+  loop: "{{ intersight_server_policy_config.ethernetqospolicy | default([]) }}"
+  loop_control:
+    loop_var: ethernet_qos_policy
+  when: policy_operation == "deploy" and intersight_server_policy_config.ethernetqospolicy is defined
+
+# Fetch all Ethernet QoS Policies
+- name: Fetch all Ethernet QoS Policies
+  cisco.intersight.intersight_ethernet_qos_policy_info:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+  register: ethernet_qos_policies_all_result
+  when: policy_operation == "fetch"
+
+- name: Transform Ethernet QoS Policies Data
+  set_fact:
+    transformed_ethernet_qos_policies: |
+      {%- set policies_list = [] -%}
+      {%- if ethernet_qos_policies_all_result.api_response is defined -%}
+        {%- if ethernet_qos_policies_all_result.api_response is iterable and ethernet_qos_policies_all_result.api_response is not string and ethernet_qos_policies_all_result.api_response is not mapping -%}
+          {%- set policies_data = ethernet_qos_policies_all_result.api_response -%}
+        {%- elif ethernet_qos_policies_all_result.api_response.Results is defined -%}
+          {%- set policies_data = ethernet_qos_policies_all_result.api_response.Results -%}
+        {%- else -%}
+          {%- set policies_data = [ethernet_qos_policies_all_result.api_response] -%}
+        {%- endif -%}
+        {%- for policy in policies_data -%}
+          {%- set transformed_policy = {
+            'name': policy.get('Name', ''),
+            'description': policy.get('Description', ''),
+            'moid': policy.get('Moid', ''),
+            'organization': policy.get('Organization', {}).get('Name', 'default'),
+            'organization_moid': policy.get('Organization', {}).get('Moid', ''),
+            'tags': policy.get('Tags', []),
+            'others': {
+              'priority': policy.get('Priority', 'Best Effort'),
+              'burst': policy.get('Burst', 1024),
+              'mtu': policy.get('Mtu', 1500),
+              'trust_host_cos': policy.get('TrustHostCos', 'true')
+            }
+          } -%}
+          {%- set _ = policies_list.append(transformed_policy) -%}
+        {%- endfor -%}
+      {%- endif -%}
+      {{ policies_list }}
+  when: policy_operation == "fetch" and ethernet_qos_policies_all_result.api_response is defined

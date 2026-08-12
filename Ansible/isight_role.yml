@@ -1,0 +1,798 @@
+---
+- name: "Configure Intersight Infrastructure"
+  hosts: localhost
+  gather_facts: true
+  collections:
+    - cisco.intersight
+  vars_files:
+    - ../defaults.yaml
+    - ../config.json
+  
+  vars:
+    # Merge defaults with user-provided values, giving precedence to user values
+    # Use temp variables to avoid circular references
+    _base_pools: "{{ pools | default({}) }}"
+    _override_pools: "{{ intersight_pools | default({}) }}"
+    
+    # Normalize both base pools (single objects) and override pools (arrays) to consistent array format
+    normalized_base_pools: >-
+      {%- set normalized = {} -%}
+      {%- if _base_pools.ip_pool is defined -%}
+        {%- if _base_pools.ip_pool is mapping -%}
+          {%- set _ = normalized.update({'ip_pool': [_base_pools.ip_pool]}) -%}
+        {%- else -%}
+          {%- set _ = normalized.update({'ip_pool': _base_pools.ip_pool}) -%}
+        {%- endif -%}
+      {%- endif -%}
+      {%- if _base_pools.mac_pool is defined -%}
+        {%- if _base_pools.mac_pool is mapping -%}
+          {%- set _ = normalized.update({'mac_pool': [_base_pools.mac_pool]}) -%}
+        {%- else -%}
+          {%- set _ = normalized.update({'mac_pool': _base_pools.mac_pool}) -%}
+        {%- endif -%}
+      {%- endif -%}
+      {%- if _base_pools.uuid_pool is defined -%}
+        {%- if _base_pools.uuid_pool is mapping -%}
+          {%- set _ = normalized.update({'uuid_pool': [_base_pools.uuid_pool]}) -%}
+        {%- else -%}
+          {%- set _ = normalized.update({'uuid_pool': _base_pools.uuid_pool}) -%}
+        {%- endif -%}
+      {%- endif -%}
+      {{ normalized }}
+      
+    # Handle the key mapping between defaults (ip_pool) and testvalues ("Ip Pool")  
+    normalized_override_pools: >-
+      {%- set normalized = {} -%}
+      {%- if _override_pools is defined -%}
+        {%- if _override_pools.ip_pool is defined -%}
+          {%- set _ = normalized.update({'ip_pool': _override_pools.ip_pool}) -%}
+        {%- endif -%}
+        {%- if _override_pools.mac_pool is defined -%}
+          {%- set _ = normalized.update({'mac_pool': _override_pools.mac_pool}) -%}
+        {%- endif -%}
+        {%- if _override_pools.uuid_pool is defined -%}
+          {%- set _ = normalized.update({'uuid_pool': _override_pools.uuid_pool}) -%}
+        {%- endif -%}
+      {%- endif -%}
+      {{ normalized }}
+      
+    merged_pools: "{{ normalized_base_pools | combine(normalized_override_pools, recursive=True) }}"
+    
+    # Chassis Policy Configuration Merging
+    normalized_base_chassis_policies: >-
+      {%- set normalized = {} -%}
+      {%- set _base_policies = policies | default({}) -%}
+      {%- if _base_policies.powerpolicy is defined -%}
+        {%- if _base_policies.powerpolicy is iterable and _base_policies.powerpolicy is not string and _base_policies.powerpolicy is not mapping -%}
+          {%- set _ = normalized.update({'powerpolicy': _base_policies.powerpolicy}) -%}
+        {%- else -%}
+          {%- set _ = normalized.update({'powerpolicy': [_base_policies.powerpolicy]}) -%}
+        {%- endif -%}
+      {%- endif -%}
+      {%- if _base_policies.thermalpolicy is defined -%}
+        {%- if _base_policies.thermalpolicy is iterable and _base_policies.thermalpolicy is not string and _base_policies.thermalpolicy is not mapping -%}
+          {%- set _ = normalized.update({'thermalpolicy': _base_policies.thermalpolicy}) -%}
+        {%- else -%}
+          {%- set _ = normalized.update({'thermalpolicy': [_base_policies.thermalpolicy]}) -%}
+        {%- endif -%}
+      {%- endif -%}
+      {{ normalized }}
+
+    normalized_override_chassis_policies: >-
+      {%- set normalized = {} -%}
+      {%- set _override_chassis_policies = intersight_chassis_policies | default({}) -%}
+      {%- if _override_chassis_policies is mapping -%}
+        {%- if _override_chassis_policies['Powerpolicy'] is defined -%}
+          {%- set _ = normalized.update({'powerpolicy': _override_chassis_policies['Powerpolicy']}) -%}
+        {%- endif -%}
+        {%- if _override_chassis_policies['Thermalpolicy'] is defined -%}
+          {%- set _ = normalized.update({'thermalpolicy': _override_chassis_policies['Thermalpolicy']}) -%}
+        {%- endif -%}
+      {%- endif -%}
+      {{ normalized }}
+      
+    merged_chassis_policies: "{{ normalized_base_chassis_policies | combine(normalized_override_chassis_policies, recursive=True) }}"
+    
+    # Domain Policy Configuration Merging
+    normalized_base_domain_policies: >-
+      {%- set normalized = {} -%}
+      {%- set _base_policies = policies | default({}) -%}
+      {%- if _base_policies.multicastpolicy is defined -%}
+        {%- if _base_policies.multicastpolicy is iterable and _base_policies.multicastpolicy is not string and _base_policies.multicastpolicy is not mapping -%}
+          {%- set _ = normalized.update({'multicastpolicy': _base_policies.multicastpolicy}) -%}
+        {%- else -%}
+          {%- set _ = normalized.update({'multicastpolicy': [_base_policies.multicastpolicy]}) -%}
+        {%- endif -%}
+      {%- endif -%}
+      {%- if _base_policies.vlanpolicy is defined -%}
+        {%- if _base_policies.vlanpolicy is iterable and _base_policies.vlanpolicy is not string and _base_policies.vlanpolicy is not mapping -%}
+          {%- set _ = normalized.update({'vlanpolicy': _base_policies.vlanpolicy}) -%}
+        {%- else -%}
+          {%- set _ = normalized.update({'vlanpolicy': [_base_policies.vlanpolicy]}) -%}
+        {%- endif -%}
+      {%- endif -%}
+      {%- if _base_policies.ethernetnetworkpolicy is defined -%}
+        {%- if _base_policies.ethernetnetworkpolicy is iterable and _base_policies.ethernetnetworkpolicy is not string and _base_policies.ethernetnetworkpolicy is not mapping -%}
+          {%- set _ = normalized.update({'ethernetnetworkpolicy': _base_policies.ethernetnetworkpolicy}) -%}
+        {%- else -%}
+          {%- set _ = normalized.update({'ethernetnetworkpolicy': [_base_policies.ethernetnetworkpolicy]}) -%}
+        {%- endif -%}
+      {%- endif -%}
+      {%- if _base_policies.portpolicy is defined -%}
+        {%- if _base_policies.portpolicy is iterable and _base_policies.portpolicy is not string and _base_policies.portpolicy is not mapping -%}
+          {%- set _ = normalized.update({'portpolicy': _base_policies.portpolicy}) -%}
+        {%- else -%}
+          {%- set _ = normalized.update({'portpolicy': [_base_policies.portpolicy]}) -%}
+        {%- endif -%}
+      {%- endif -%}
+      {%- if _base_policies.vlans is defined -%}
+        {%- if _base_policies.vlans is iterable and _base_policies.vlans is not string and _base_policies.vlans is not mapping -%}
+          {%- set _ = normalized.update({'vlans': _base_policies.vlans}) -%}
+        {%- else -%}
+          {%- set _ = normalized.update({'vlans': [_base_policies.vlans]}) -%}
+        {%- endif -%}
+      {%- endif -%}
+      {{ normalized }}
+
+    normalized_override_domain_policies: >-
+      {%- set normalized = {} -%}
+      {%- set _override_domain_policies = intersight_domain_policies | default({}) -%}
+      {%- if _override_domain_policies is mapping -%}
+        {%- if _override_domain_policies['Multicastpolicy'] is defined -%}
+          {%- set _ = normalized.update({'multicastpolicy': _override_domain_policies['Multicastpolicy']}) -%}
+        {%- endif -%}
+        {%- if _override_domain_policies['Vlanpolicy'] is defined -%}
+          {%- set _ = normalized.update({'vlanpolicy': _override_domain_policies['Vlanpolicy']}) -%}
+        {%- endif -%}
+        {%- if _override_domain_policies['Ethernetnetworkpolicy'] is defined -%}
+          {%- set _ = normalized.update({'ethernetnetworkpolicy': _override_domain_policies['Ethernetnetworkpolicy']}) -%}
+        {%- endif -%}
+        {%- if _override_domain_policies['Portpolicy'] is defined -%}
+          {%- set _ = normalized.update({'portpolicy': _override_domain_policies['Portpolicy']}) -%}
+        {%- endif -%}
+        {%- if _override_domain_policies['Vlans'] is defined -%}
+          {%- set _ = normalized.update({'vlans': _override_domain_policies['Vlans']}) -%}
+        {%- endif -%}
+      {%- endif -%}
+      {{ normalized }}
+      
+    merged_domain_policies: "{{ normalized_base_domain_policies | combine(normalized_override_domain_policies, recursive=True) }}"
+    
+    # Server Policy Configuration Merging
+    normalized_base_server_policies: >-
+      {%- set normalized = {} -%}
+      {%- set _base_policies = policies | default({}) -%}
+      {%- set policy_names = [
+        'imcaccesspolicy', 'kvmpolicy', 'localuserpolicy',
+        'biospolicy', 'bootpolicy', 'vmediapolicy', 
+        'ethernetadapterpolicy', 'ethernetnetworkcontrolpolicy', 'ethernetqospolicy',
+        'ethernetnetworkgrouppolicy', 'ethernetnetworkpolicy', 'lanconnectivitypolicy', 'vnic',
+        'storagepolicy'
+      ] -%}
+      {%- for policy_name in policy_names -%}
+        {%- if _base_policies[policy_name] is defined -%}
+          {%- if _base_policies[policy_name] is iterable and _base_policies[policy_name] is not string and _base_policies[policy_name] is not mapping -%}
+            {%- set _ = normalized.update({policy_name: _base_policies[policy_name]}) -%}
+          {%- else -%}
+            {%- set _ = normalized.update({policy_name: [_base_policies[policy_name]]}) -%}
+          {%- endif -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ normalized }}
+
+    normalized_override_server_policies: >-
+      {%- set normalized = {} -%}
+      {%- set _override_server_policies = intersight_server_policies | default({}) -%}
+      {%- if _override_server_policies is mapping -%}
+        {%- set policy_mapping = {
+          'Imcaccesspolicy': 'imcaccesspolicy', 'Kvmpolicy': 'kvmpolicy', 'Localuserpolicy': 'localuserpolicy',
+          'Biospolicy': 'biospolicy', 'Bootpolicy': 'bootpolicy', 'Vmediapolicy': 'vmediapolicy',
+          'Ethernetadapterpolicy': 'ethernetadapterpolicy', 'Ethernetnetworkcontrolpolicy': 'ethernetnetworkcontrolpolicy',
+          'Ethernetqospolicy': 'ethernetqospolicy', 'Ethernetnetworkgrouppolicy': 'ethernetnetworkgrouppolicy', 
+          'Ethernetnetworkpolicy': 'ethernetnetworkpolicy', 'Lanconnectivitypolicy': 'lanconnectivitypolicy',
+          'Vnic': 'vnic', 'Storagepolicy': 'storagepolicy'
+        } -%}
+        {%- for key, value in policy_mapping.items() -%}
+          {%- if _override_server_policies[key] is defined -%}
+            {%- set _ = normalized.update({value: _override_server_policies[key]}) -%}
+          {%- endif -%}
+        {%- endfor -%}
+      {%- endif -%}
+      {{ normalized }}
+      
+    merged_server_policies: "{{ normalized_base_server_policies | combine(normalized_override_server_policies, recursive=True) }}"
+    
+    # Template Configuration Merging
+    normalized_base_templates: >-
+      {%- set normalized = {} -%}
+      {%- set _base_templates = templates | default({}) -%}
+      {%- if _base_templates.domain_template is defined -%}
+        {%- if _base_templates.domain_template is iterable and _base_templates.domain_template is not string and _base_templates.domain_template is not mapping -%}
+          {%- set _ = normalized.update({'domain_template': _base_templates.domain_template}) -%}
+        {%- else -%}
+          {%- set _ = normalized.update({'domain_template': [_base_templates.domain_template]}) -%}
+        {%- endif -%}
+      {%- endif -%}
+      {%- if _base_templates.chassis_template is defined -%}
+        {%- if _base_templates.chassis_template is iterable and _base_templates.chassis_template is not string and _base_templates.chassis_template is not mapping -%}
+          {%- set _ = normalized.update({'chassis_template': _base_templates.chassis_template}) -%}
+        {%- else -%}
+          {%- set _ = normalized.update({'chassis_template': [_base_templates.chassis_template]}) -%}
+        {%- endif -%}
+      {%- endif -%}
+      {%- if _base_templates.server_template is defined -%}
+        {%- if _base_templates.server_template is iterable and _base_templates.server_template is not string and _base_templates.server_template is not mapping -%}
+          {%- set _ = normalized.update({'server_template': _base_templates.server_template}) -%}
+        {%- else -%}
+          {%- set _ = normalized.update({'server_template': [_base_templates.server_template]}) -%}
+        {%- endif -%}
+      {%- endif -%}
+      {{ normalized }}
+    
+    normalized_override_templates: >-
+      {%- set normalized = {} -%}
+      {%- set _override_templates = intersight_templates | default({}) -%}
+      {%- if _override_templates is mapping -%}
+        {%- if _override_templates['Domain-Template'] is defined -%}
+          {%- set _ = normalized.update({'domain_template': _override_templates['Domain-Template']}) -%}
+        {%- endif -%}
+        {%- if _override_templates['ChassisTemplate'] is defined -%}
+          {%- set _ = normalized.update({'chassis_template': _override_templates['ChassisTemplate']}) -%}
+        {%- endif -%}
+        {%- if _override_templates['ServerTemplate'] is defined -%}
+          {%- set _ = normalized.update({'server_template': _override_templates['ServerTemplate']}) -%}
+        {%- endif -%}
+      {%- endif -%}
+      {{ normalized }}
+    
+    merged_templates: "{{ normalized_base_templates | combine(normalized_override_templates, recursive=True) }}"
+    
+    # Profile Configuration Merging
+    normalized_base_profiles: >-
+      {%- set normalized = {} -%}
+      {%- set _base_profiles = profiles | default({}) -%}
+      {%- if _base_profiles.domain_profile is defined -%}
+        {%- if _base_profiles.domain_profile is iterable and _base_profiles.domain_profile is not string and _base_profiles.domain_profile is not mapping -%}
+          {%- set _ = normalized.update({'domain_profile': _base_profiles.domain_profile}) -%}
+        {%- else -%}
+          {%- set _ = normalized.update({'domain_profile': [_base_profiles.domain_profile]}) -%}
+        {%- endif -%}
+      {%- endif -%}
+      {%- if _base_profiles.chassis_profile is defined -%}
+        {%- if _base_profiles.chassis_profile is iterable and _base_profiles.chassis_profile is not string and _base_profiles.chassis_profile is not mapping -%}
+          {%- set _ = normalized.update({'chassis_profile': _base_profiles.chassis_profile}) -%}
+        {%- else -%}
+          {%- set _ = normalized.update({'chassis_profile': [_base_profiles.chassis_profile]}) -%}
+        {%- endif -%}
+      {%- endif -%}
+      {%- if _base_profiles.server_profile is defined -%}
+        {%- if _base_profiles.server_profile is iterable and _base_profiles.server_profile is not string and _base_profiles.server_profile is not mapping -%}
+          {%- set _ = normalized.update({'server_profile': _base_profiles.server_profile}) -%}
+        {%- else -%}
+          {%- set _ = normalized.update({'server_profile': [_base_profiles.server_profile]}) -%}
+        {%- endif -%}
+      {%- endif -%}
+      {{ normalized }}
+    
+    normalized_override_profiles: >-
+      {%- set normalized = {} -%}
+      {%- set _override_profiles = intersight_profiles | default({}) -%}
+      {%- if _override_profiles is mapping -%}
+        {%- if _override_profiles['DomainProfile'] is defined -%}
+          {%- set _ = normalized.update({'domain_profile': _override_profiles['DomainProfile']}) -%}
+        {%- endif -%}
+        {%- if _override_profiles['ChassisProfile'] is defined -%}
+          {%- set _ = normalized.update({'chassis_profile': _override_profiles['ChassisProfile']}) -%}
+        {%- endif -%}
+        {%- if _override_profiles['ServerProfile'] is defined -%}
+          {%- set _ = normalized.update({'server_profile': _override_profiles['ServerProfile']}) -%}
+        {%- endif -%}
+      {%- endif -%}
+      {{ normalized }}
+    
+    merged_profiles: "{{ normalized_base_profiles | combine(normalized_override_profiles, recursive=True) }}"
+    
+    
+    # Output file configuration
+    inventory: {
+            "organizations": [],
+            "compute": [],
+            "domains": [],
+            "pools": {"ippools": [], "macpools": [], "uuidpools": []},  
+            "policies": {
+            "chassis":{
+                "power_policies": [],
+                "thermal_policies": [],
+            },
+            "domain":{
+                "multicast_policies": [],
+                "vlan_policies": [],
+                "vlans": []
+            },
+            "server":{
+                "management":{
+                    "imc_policies": [],
+                    "kvm_policies": [],
+                    "local_user_policies": [],
+                },
+                "compute":{
+                    "bios_policies": [],
+                    "boot_policies": [],
+                    "vmedia_policies": [],
+                },
+                "network":{
+                    "ethernet_adapter_policies": [],
+                    "ethernet_network_control_policies": [],
+                    "ethernet_network_group_policies": [],
+                    "ethernet_network_policies": [],
+                    "ethernet_qos_policies": [],
+                    "lan_connectivity_policies": [],
+                    "vnic_policies": [],
+                },
+                "storage":{
+                    "storage_policys": [],
+                },
+            }
+        },
+            "templates": {
+            "chassis_templates": [],
+            "server_templates": [],
+            "domain_templates": []
+        },
+            "profiles": {
+            "chassis_profiles": [],
+            "server_profiles": [],
+            "domain_profiles": []
+        }
+        }
+  
+  tasks:
+    - name: Retrieve all Organizations
+      cisco.intersight.intersight_rest_api:
+        api_private_key: "{{ api_private_key }}"
+        api_key_id: "{{ api_key_id }}"
+        api_uri: "{{ api_uri | default(omit) }}"
+        resource_path: /organization/Organizations
+        query_params:
+          $top: 1000
+          $expand: ResourceGroups
+          $orderby: Name
+        return_list: true
+      register: all_orgs_response
+      when: fetch_organizations | default(true)
+    
+    - name: "Transform Organizations Data"
+      set_fact:
+        transformed_organizations: >-
+          {%- set orgs_list = [] -%}
+          {%- if all_orgs_response.api_response is defined -%}
+            {%- if all_orgs_response.api_response is iterable and all_orgs_response.api_response is not string and all_orgs_response.api_response is not mapping -%}
+              {%- set orgs_data = all_orgs_response.api_response -%}
+            {%- elif all_orgs_response.api_response.Results is defined -%}
+              {%- set orgs_data = all_orgs_response.api_response.Results -%}
+            {%- else -%}
+              {%- set orgs_data = [all_orgs_response.api_response] -%}
+            {%- endif -%}
+            {%- for org in orgs_data -%}
+              {%- set transformed_org = {
+                'name': org.get('Name', ''),
+                'description': org.get('Description', ''), 
+                'moid': org.get('Moid', ''),
+                'shared_scope': org.get('SharedScope', ''),
+                'resource_groups': org.get('ResourceGroups', [])
+              } -%}
+              {%- set _ = orgs_list.append(transformed_org) -%}
+            {%- endfor -%}
+          {%- endif -%}
+          {{ orgs_list }}
+      when: all_orgs_response is defined and all_orgs_response.api_response is defined
+
+    - name: Retrieve all domains
+      cisco.intersight.intersight_rest_api:
+        api_private_key: "{{ api_private_key }}"
+        api_key_id: "{{ api_key_id }}"
+        api_uri: "{{ api_uri | default(omit) }}"
+        resource_path: /fabric/SwitchClusterProfiles
+        query_params:
+          $top: 1000
+          $expand: SwitchProfiles($expand=AssignedSwitch)
+          $orderby: Name
+        return_list: true
+      register: all_domains_response
+      when: fetch_domains | default(true)
+    
+    - name: "Transform Domains Data"
+      set_fact:
+        transformed_domains: >-
+          {%- set domains_list = [] -%}
+          {%- if all_domains_response.api_response is defined -%}
+            {%- if all_domains_response.api_response is iterable and all_domains_response.api_response is not string and all_domains_response.api_response is not mapping -%}
+              {%- set domains_data = all_domains_response.api_response -%}
+            {%- elif all_domains_response.api_response.Results is defined -%}
+              {%- set domains_data = all_domains_response.api_response.Results -%}
+            {%- else -%}
+              {%- set domains_data = [all_domains_response.api_response] -%}
+            {%- endif -%}
+            {%- for domain in domains_data -%}
+              {%- set fabric_interconnects = [] -%}
+              {%- if domain.get('SwitchProfiles', []) | length > 0 -%}
+                {%- for switch_prof in domain.get('SwitchProfiles', []) -%}
+                  {%- set fi_info = {
+                    'switch_profile_name': switch_prof.get('Name', ''),
+                    'switch_profile_moid': switch_prof.get('Moid', ''),
+                    'switch_id': switch_prof.get('SwitchId', ''),
+                    'description': switch_prof.get('Description', ''),
+                    'fi_name': switch_prof.get('AssignedSwitch', {}).get('Name', ''),
+                    'fi_model': switch_prof.get('AssignedSwitch', {}).get('Model', ''),
+                    'fi_moid': switch_prof.get('AssignedSwitch', {}).get('Moid', ''),
+                    'fi_serial': switch_prof.get('AssignedSwitch', {}).get('Serial', '')
+                  } -%}
+                  {%- set _ = fabric_interconnects.append(fi_info) -%}
+                {%- endfor -%}
+              {%- endif -%}
+              {%- set transformed_domain = {
+                'domain_name': domain.get('Name', ''),
+                'domain_moid': domain.get('Moid', ''),
+                'description': domain.get('Description', ''), 
+                'organization': 'default',
+                'organization_moid': domain.get('Organization', {}).get('Moid', ''),
+                'fabric_interconnects': fabric_interconnects
+              } -%}
+              {%- set _ = domains_list.append(transformed_domain) -%}
+            {%- endfor -%}
+          {%- endif -%}
+          {{ domains_list }}
+      when: all_domains_response is defined and all_domains_response.api_response is defined
+
+    - name: "Fetch all Physical Compute Resources"
+      cisco.intersight.intersight_rest_api:
+        api_private_key: "{{ api_private_key }}"
+        api_key_id: "{{ api_key_id }}"
+        api_uri: "{{ api_uri | default(omit) }}"
+        resource_path: /compute/PhysicalSummaries
+        query_params:
+          $top: 1000
+          $expand: EquipmentChassis,Ancestors,RegisteredDevice
+          $orderby: Name
+        return_list: true
+      register: all_compute_response
+      when: fetch_compute_resources | default(true)
+
+    - name: "Fetch all compute Graphics Cards"
+      cisco.intersight.intersight_rest_api:
+        api_private_key: "{{ api_private_key }}"
+        api_key_id: "{{ api_key_id }}"
+        api_uri: "{{ api_uri | default(omit) }}"
+        resource_path: /graphics/Cards
+        query_params:
+          $top: 1000
+          $orderby: Serial
+        return_list: true
+      register: all_graphics_cards_response    
+      when: fetch_graphics_cards | default(true)
+
+    # - name: "Debug GPU response"
+    #   debug:
+    #    msg: "All Graphics Cards Response: {{ all_graphics_cards_response }}"
+
+    # - name: "Debug GPU matching process"
+    #   debug:
+    #     msg: |
+    #       Server moids from compute: {{ all_compute_response.api_response | map(attribute='Moid') | list }}
+    #       GPU cards count: {{ all_graphics_cards_response.api_response | length }}
+    #       First GPU Ancestors: {{ all_graphics_cards_response.api_response[0].Ancestors }}
+    #   when: all_graphics_cards_response.api_response is defined and all_compute_response.api_response is defined
+
+    - name: "Transform Compute Resources Data with GPU Cards"
+      set_fact:
+        transformed_compute_resources: >-
+          {%- set compute_list = [] -%}
+          {%- if all_compute_response.api_response is defined -%}
+            {%- if all_compute_response.api_response is iterable and all_compute_response.api_response is not string and all_compute_response.api_response is not mapping -%}
+              {%- set compute_data = all_compute_response.api_response -%}
+            {%- elif all_compute_response.api_response.Results is defined -%}
+              {%- set compute_data = all_compute_response.api_response.Results -%}
+            {%- else -%}
+              {%- set compute_data = [all_compute_response.api_response] -%}
+            {%- endif -%}
+            {%- for compute in compute_data -%}
+              {%- set chassis = compute.get('EquipmentChassis', {}) or {} -%}
+              {%- set ancestors = compute.get('Ancestors', []) -%}
+              {%- set chassis_info = ancestors[0] if ancestors else {} -%}
+              {%- set server_moid = compute.get('Moid', '') -%}
+              {%- set graphics_cards = [] -%}
+              {%- if all_graphics_cards_response.api_response is defined -%}
+                {%- if all_graphics_cards_response.api_response is iterable and all_graphics_cards_response.api_response is not string and all_graphics_cards_response.api_response is not mapping -%}
+                  {%- set gpu_data = all_graphics_cards_response.api_response -%}
+                {%- elif all_graphics_cards_response.api_response.Results is defined -%}
+                  {%- set gpu_data = all_graphics_cards_response.api_response.Results -%}
+                {%- else -%}
+                  {%- set gpu_data = [all_graphics_cards_response.api_response] -%}
+                {%- endif -%}
+                {%- for gpu in gpu_data -%}
+                  {%- for ancestor in gpu.get('Ancestors', []) -%}
+                    {%- if ancestor.get('ObjectType') == 'compute.Blade' and ancestor.get('Moid') == server_moid -%}
+                    {%- set gpu_info = {
+                      'description': gpu.get('Description', ''),
+                      'device_id': gpu.get('DeviceId', ''),
+                      'device_model': gpu.get('DeviceMoid', ''),
+                      'firmware_version': gpu.get('FirmwareVersion', ''),
+                      'gpu_id': gpu.get('GpuId', ''),
+                      'model': gpu.get('Model', ''),
+                      'slot_id': gpu.get('SlotId', ''),
+                      'vendor': gpu.get('Vendor', ''),
+                      'card_id': gpu.get('CardId', 0),
+                      'num_gpus': gpu.get('NumGpus', 1)
+                    } -%}
+                    {%- set _ = graphics_cards.append(gpu_info) -%}
+                    {%- endif -%}
+                  {%- endfor -%}
+                {%- endfor -%}
+              {%- endif -%}
+              {%- set transformed_compute = {
+                'server_name': compute.get('Name', ''),
+                'server_moid': compute.get('Moid', ''),
+                'server_model': compute.get('Model', ''),
+                'server_type': compute.get('PlatformType', ''),
+                'server_memory': compute.get('TotalMemory', 0),
+                'server_serial': compute.get('Serial', ''),
+                'chassis_moid': chassis.get('Moid', '') if chassis else '',
+                'chassis_name': chassis.get('Name', '') if chassis else '',
+                'chassis_model': chassis.get('Model', '') if chassis else '',
+                'chassis_serial': chassis.get('Serial', '') if chassis else '',
+                'slot_id': compute.get('SlotId', ''),
+                'organization': 'default',
+                'organization_moid': '',
+                'Graphics Cards': graphics_cards
+              } -%}
+            {%- set _ = compute_list.append(transformed_compute) -%}
+            {%- endfor -%}
+          {%- endif -%}
+          {{ compute_list }}
+      when: all_compute_response is defined and all_compute_response.api_response is defined 
+
+
+    - name: "Fetch Intersight Pools (Query Only)"
+      include_tasks: "pools/{{ item }}.yaml"
+      loop:
+        - ip_pool
+        - mac_pool
+        - uuid_pool
+      when: fetch_pools | default(true)
+      vars:
+        pool_operation: "fetch"
+        intersight_pool_config: "{{ merged_pools }}"
+
+
+    # # - name: "Debug: Display Merged Pools Configuration"
+    # #   debug:
+    # #     msg: "Deploying Intersight Pools: {{ merged_pools }}"
+    # #   when: deploy_pools | default(false)
+
+    - name: "Deploy Intersight Pools (Create/Update)"
+      include_tasks: "pools/{{ item }}.yaml"
+      loop:
+        - ip_pool
+        - mac_pool
+        - uuid_pool
+      when: deploy_pools | default(false)
+      vars:
+        pool_operation: "deploy"
+        intersight_pool_config: "{{ merged_pools }}"
+
+    # # - name: "Debug: Display Merged Chassis Policies Configuration"
+    # #   debug:
+    # #     msg: "Fetching Intersight Chassis Policies: {{ merged_chassis_policies }}"
+    # #   when: fetch_chassis_policies | default(true)
+
+    - name: "Fetch Intersight Power/Thermal Policies (Query Only)"
+      include_tasks: "policies/server/compute/{{ item }}.yml"
+      loop:
+        - power_policy
+        - thermal_policy
+      when: fetch_server_policies | default(true)
+      vars:
+        policy_operation: "fetch"
+        intersight_chassis_policy_config: "{{ merged_chassis_policies }}"
+
+    # # - name: "Debug: Display Merged Chassis Policies Configuration"
+    # #   debug:
+    # #     msg: "Deploying Intersight Chassis Policies: {{ merged_chassis_policies }}"
+    # #   when: deploy_chassis_policies | default(false)
+
+    - name: "Deploy Intersight Power/Thermal Policies (Create/Update)"
+      include_tasks: "policies/server/compute/{{ item }}.yml"
+      loop:
+        - power_policy
+        - thermal_policy
+      when: deploy_server_policies | default(false)
+      vars:
+        policy_operation: "deploy"
+        intersight_chassis_policy_config: "{{ merged_chassis_policies }}"
+
+    # Server Policies Section
+    - name: "Fetch Intersight Server Policies (Query Only)"
+      include_tasks: "policies/server/{{ item }}.yml"
+      loop:
+        - management/imcaccesspolicy
+        - management/kvmpolicy
+        - management/localuserpolicy
+        - compute/biospolicy
+        - compute/bootpolicy
+        - network/ethernetadapterpolicy
+        - network/ethernetnetworkcontrolpolicy
+        - network/ethernetqospolicy
+        - network/ethernetnetworkgrouppolicy
+        - network/ethernetnetworkpolicy
+        - network/lanconnectivitypolicy
+        - storage/storagepolicy
+        
+      when: fetch_server_policies | default(true)
+      vars:
+        policy_operation: "fetch"
+        intersight_server_policy_config: "{{ merged_server_policies }}"
+
+    - name: "Deploy Intersight Server Policies (Create/Update)"
+      include_tasks: "policies/server/{{ item }}.yml"
+      loop:
+        - management/imcaccesspolicy
+        - management/kvmpolicy
+        - management/localuserpolicy
+        - compute/biospolicy
+        - compute/bootpolicy
+        - network/ethernetadapterpolicy
+        - network/ethernetnetworkcontrolpolicy
+        - network/ethernetqospolicy
+        - network/ethernetnetworkgrouppolicy
+        - network/lanconnectivitypolicy
+        - storage/storagepolicy
+        
+      when: deploy_server_policies | default(false)
+      vars:
+        policy_operation: "deploy"
+        intersight_server_policy_config: "{{ merged_server_policies }}"
+    
+    # Templates Section
+    - name: "Fetch Intersight Templates (Query Only)"
+      include_tasks: "templates/{{ item }}.yml"
+      loop:
+        - server_template
+      when: fetch_templates | default(true)
+      vars:
+        template_operation: "fetch"
+        intersight_template_config: "{{ merged_templates }}"
+
+    - name: "Deploy Intersight Templates (Create/Update)"
+      include_tasks: "templates/{{ item }}.yml"
+      loop:
+        - server_template
+      when: deploy_templates | default(false)
+      vars:
+        template_operation: "deploy"
+        intersight_template_config: "{{ merged_templates }}"
+        
+    # Profiles Section
+    - name: "Fetch Intersight Profiles (Query Only)"
+      include_tasks: "profiles/{{ item }}.yml"
+      loop:
+        - server_profile
+      when: fetch_profiles | default(true)
+      vars:
+        profile_operation: "fetch"
+        intersight_profile_config: "{{ merged_profiles }}"
+
+    - name: "Deploy Intersight Profiles (Create/Update)"
+      include_tasks: "profiles/{{ item }}.yml"
+      loop:
+        - server_profile
+      when: deploy_profiles | default(false)
+      vars:
+        profile_operation: "deploy"
+        intersight_profile_config: "{{ merged_profiles }}"
+        
+
+    - name: "Update inventory directly with transformed pools, policies, templates, profiles, organizations, domains, and compute resources"
+      set_fact:
+        inventory: >-
+          {{
+            inventory
+            | combine({
+                'organizations': transformed_organizations | default([]),
+                'domains': transformed_domains | default([]),
+                'compute': transformed_compute_resources | default([]),
+                'pools': inventory.pools | combine({
+                  'ippools': transformed_ip_pools | default([]),
+                  'macpools': transformed_mac_pools | default([]),
+                  'uuidpools': transformed_uuid_pools | default([])
+                }),
+                "policies": inventory.policies | combine({
+                  "chassis": {
+                    "power_policies": transformed_power_policies | default([]),
+                    "thermal_policies": transformed_thermal_policies | default([])
+                  },
+                  "domain": {
+                    "multicast_policies": transformed_multicast_policies | default([]),
+                    "vlan_policies": transformed_vlan_policies | default([]),
+                    "ethernet_policies": transformed_ethernet_policies | default([]),
+                    "port_policies": transformed_port_policies | default([]),
+                    "vlans": transformed_vlans | default([])
+                  },
+                  "server": {
+                    "management": {
+                      "imc_policies": transformed_imc_policies | default([]),
+                      "kvm_policies": transformed_kvm_policies | default([]),
+                      "local_user_policies": transformed_local_user_policies | default([])
+                    },
+                    "compute": {
+                      "bios_policies": transformed_bios_policies | default([]),
+                      "boot_policies": transformed_boot_policies | default([]),
+                      "vmedia_policies": transformed_vmedia_policies | default([])
+                    },
+                    "network": {
+                      "ethernet_adapter_policies": transformed_ethernet_adapter_policies | default([]),
+                      "ethernet_network_control_policies": transformed_ethernet_network_control_policies | default([]),
+                      "ethernet_network_group_policies": transformed_ethernet_network_group_policies | default([]),
+                      "ethernet_network_policies": transformed_ethernet_network_policies | default([]),
+                      "ethernet_qos_policies": transformed_ethernet_qos_policies | default([]),
+                      "lan_connectivity_policies": transformed_lan_connectivity_policies | default([]),
+                      "vnic_policies": transformed_vnic_policies | default([])
+                    },
+                    "storage": {
+                      "storage_policys": transformed_storage_policies | default([])
+                    }
+                  }
+                }),
+                "templates": {
+                  "chassis_templates": transformed_chassis_templates | default([]),
+                  "server_templates": transformed_server_templates | default([]),
+                  "domain_templates": transformed_domain_templates | default([])
+                },
+                "profiles": {
+                  "chassis_profiles": transformed_chassis_profiles | default([]),
+                  "server_profiles": transformed_server_profiles | default([]),
+                  "domain_profiles": transformed_domain_profiles | default([])
+                }
+              }, recursive=True)
+          }}
+      when: >-
+        (transformed_ip_pools is defined or
+        transformed_mac_pools is defined or
+        transformed_uuid_pools is defined or
+        transformed_organizations is defined or
+        transformed_domains is defined or
+        transformed_compute_resources is defined or
+        transformed_power_policies is defined or
+        transformed_thermal_policies is defined or
+        transformed_multicast_policies is defined or
+        transformed_vlan_policies is defined or
+        transformed_ethernet_policies is defined or
+        transformed_port_policies is defined or
+        transformed_vlans is defined or
+        transformed_imc_policies is defined or
+        transformed_kvm_policies is defined or
+        transformed_local_user_policies is defined or
+        transformed_bios_policies is defined or
+        transformed_boot_policies is defined or
+        transformed_vmedia_policies is defined or
+        transformed_ethernet_adapter_policies is defined or
+        transformed_ethernet_network_control_policies is defined or
+        transformed_ethernet_network_group_policies is defined or
+        transformed_ethernet_network_policies is defined or
+        transformed_ethernet_qos_policies is defined or
+        transformed_lan_connectivity_policies is defined or
+        transformed_vnic_policies is defined or
+        transformed_storage_policies is defined or
+        transformed_chassis_templates is defined or
+        transformed_server_templates is defined or
+        transformed_domain_templates is defined or
+        transformed_chassis_profiles is defined or
+        transformed_server_profiles is defined or
+        transformed_domain_profiles is defined
+        )
+
+    - name: "Save updated inventory as JSON"
+      copy:
+        content: "{{ inventory | to_nice_json }}"
+        dest: "{{ inventory_output_path }}/inventory.json"
+        mode: '0644'
+

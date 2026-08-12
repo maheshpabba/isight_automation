@@ -1,0 +1,278 @@
+---
+# Fetch Server Profile Templates via REST API
+- name: Fetch all Server Profile Templates via REST API
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: "/server/ProfileTemplates"
+    query_params:
+      $top: 1000
+      $expand: "Organization,AssignedServer,Policies"
+    return_list: true
+  register: server_templates_all_result
+  when: template_operation == "fetch"
+
+- name: Transform Server Profile Templates Data
+  set_fact:
+    transformed_server_templates: |
+      {%- set templates_list = [] -%}
+      {%- if server_templates_all_result.api_response is defined -%}
+        {%- if server_templates_all_result.api_response is iterable and server_templates_all_result.api_response is not string -%}
+          {%- set templates_data = server_templates_all_result.api_response -%}
+        {%- elif server_templates_all_result.api_response.Results is defined -%}
+          {%- set templates_data = server_templates_all_result.api_response.Results -%}
+        {%- else -%}
+          {%- set templates_data = [server_templates_all_result.api_response] -%}
+        {%- endif -%}
+        {%- for template in templates_data -%}
+          {%- set transformed_template = {
+            'name': template.get('Name', ''),
+            'description': template.get('Description', ''),
+            'moid': template.get('Moid', ''),
+            'organization': template.get('Organization', {}).get('Moid', ''),
+            'organization_name': template.get('Organization', {}).get('Name', 'default'),
+            'tags': template.get('Tags', []),
+            'others': {
+              'class_id': template.get('ClassId', ''),
+              'object_type': template.get('ObjectType', ''),
+              'assigned_server': template.get('AssignedServer', {}),
+              'policies': template.get('PolicyBucket', [])
+            }
+          } -%}
+          {%- set _ = templates_list.append(transformed_template) -%}
+        {%- endfor -%}
+      {%- endif -%}
+      {{ templates_list }}
+  when: template_operation == "fetch" and server_templates_all_result.api_response is defined
+
+# Get Organization Moid for Server Template creation  
+- name: "Get Organization Moid for {{ server_template.organization | default('default') }}"
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: "/organization/Organizations"
+    query_params:
+      "$filter": "Name eq '{{ server_template.organization | default('default') }}'"
+  register: org_response
+  loop: "{{ intersight_templates['ServerTemplate'] | default([]) }}"
+  loop_control:
+    loop_var: server_template
+  when: template_operation == "deploy" and intersight_templates['ServerTemplate'] is defined
+
+# Deploy Server Profile Templates
+- name: "Deploy Server Profile Template: {{ server_template.name }}"
+  vars:
+    # Get the organization Moid from the org_response
+    organization_moid: "{{ org_response.results[ansible_loop.index0].api_response.Moid }}"
+
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: /server/ProfileTemplates
+    api_body:
+      Name: "{{ server_template.name }}"
+      Description: "{{ server_template.description | default('Server profile template created via REST API') }}"
+      Organization:
+        ObjectType: "organization.Organization"
+        Moid: "{{ organization_moid }}"
+        
+  register: server_template_create_result
+  loop: "{{ intersight_templates['ServerTemplate'] | default([]) }}"
+  loop_control:
+    loop_var: server_template
+    extended: yes
+  when: template_operation == "deploy" and intersight_templates['ServerTemplate'] is defined
+
+# Get BIOS Policy for Server Template
+- name: "Get BIOS Policy for Server Template: {{ server_template.bios_policy }}"
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: "/bios/Policies"
+    query_params:
+      $filter: "Name eq '{{ server_template.bios_policy }}'"
+  register: bios_policy_info
+  loop: "{{ intersight_templates['ServerTemplate'] | default([]) }}"
+  loop_control:
+    loop_var: server_template
+    extended: yes
+  when: template_operation == "deploy" and intersight_templates['ServerTemplate'] is defined and server_template.bios_policy is defined and server_template.bios_policy != ''
+
+# Get Boot Policy for Server Template
+- name: "Get Boot Policy for Server Template: {{ server_template.boot_policy }}"
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: "/boot/PrecisionPolicies"
+    query_params:
+      $filter: "Name eq '{{ server_template.boot_policy }}'"
+  register: boot_policy_info
+  loop: "{{ intersight_templates['ServerTemplate'] | default([]) }}"
+  loop_control:
+    loop_var: server_template
+    extended: yes
+  when: template_operation == "deploy" and intersight_templates['ServerTemplate'] is defined and server_template.boot_policy is defined and server_template.boot_policy != ''
+
+# Get LAN Connectivity Policy for Server Template
+- name: "Get LAN Connectivity Policy for Server Template: {{ server_template.lan_connectivity_policy }}"
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: "/vnic/LanConnectivityPolicies"
+    query_params:
+      $filter: "Name eq '{{ server_template.lan_connectivity_policy }}'"
+  register: lan_connectivity_policy_info
+  loop: "{{ intersight_templates['ServerTemplate'] | default([]) }}"
+  loop_control:
+    loop_var: server_template
+    extended: yes
+  when: template_operation == "deploy" and intersight_templates['ServerTemplate'] is defined and server_template.lan_connectivity_policy is defined and server_template.lan_connectivity_policy != ''
+
+# Get Storage Policy for Server Template
+- name: "Get Storage Policy for Server Template: {{ server_template.storage_policy }}"
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: "/storage/StoragePolicies"
+    query_params:
+      $filter: "Name eq '{{ server_template.storage_policy }}'"
+  register: storage_policy_info
+  loop: "{{ intersight_templates['ServerTemplate'] | default([]) }}"
+  loop_control:
+    loop_var: server_template
+    extended: yes
+  when: template_operation == "deploy" and intersight_templates['ServerTemplate'] is defined and server_template.storage_policy is defined and server_template.storage_policy != ''
+
+# Get IMC Access Policy for Server Template
+- name: "Get IMC Access Policy for Server Template: {{ server_template.imc_access_policy }}"
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: "/access/Policies"
+    query_params:
+      $filter: "Name eq '{{ server_template.imc_access_policy }}'"
+  register: imc_access_policy_info
+  loop: "{{ intersight_templates['ServerTemplate'] | default([]) }}"
+  loop_control:
+    loop_var: server_template
+    extended: yes
+  when: template_operation == "deploy" and intersight_templates['ServerTemplate'] is defined and server_template.imc_access_policy is defined and server_template.imc_access_policy != ''
+
+# Get Local User Policy for Server Template
+- name: "Get Local User Policy for Server Template: {{ server_template.local_user_policy }}"
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: "/iam/EndPointUserPolicies"
+    query_params:
+      $filter: "Name eq '{{ server_template.local_user_policy }}'"
+  register: local_user_policy_info
+  loop: "{{ intersight_templates['ServerTemplate'] | default([]) }}"
+  loop_control:
+    loop_var: server_template
+    extended: yes
+  when: template_operation == "deploy" and intersight_templates['ServerTemplate'] is defined and server_template.local_user_policy is defined and server_template.local_user_policy != ''
+
+# Get KVM Policy for Server Template
+- name: "Get KVM Policy for Server Template: {{ server_template.kvm_policy }}"
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: "/kvm/Policies"
+    query_params:
+      $filter: "Name eq '{{ server_template.kvm_policy }}'"
+  register: kvm_policy_info
+  loop: "{{ intersight_templates['ServerTemplate'] | default([]) }}"
+  loop_control:
+    loop_var: server_template
+    extended: yes
+  when: template_operation == "deploy" and intersight_templates['ServerTemplate'] is defined and server_template.kvm_policy is defined and server_template.kvm_policy != ''
+
+# Get Power Policy for Server Template
+- name: "Get Power Policy for Server Template: {{ server_template.power_policy }}"
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: "/power/Policies"
+    query_params:
+      $filter: "Name eq '{{ server_template.power_policy }}'"
+  register: power_policy_info
+  loop: "{{ intersight_templates['ServerTemplate'] | default([]) }}"
+  loop_control:
+    loop_var: server_template
+    extended: yes
+  when: template_operation == "deploy" and intersight_templates['ServerTemplate'] is defined and server_template.power_policy is defined and server_template.power_policy != ''
+
+# Get Thermal Policy for Server Template
+- name: "Get Thermal Policy for Server Template: {{ server_template.thermal_policy }}"
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: "/thermal/Policies"
+    query_params:
+      $filter: "Name eq '{{ server_template.thermal_policy }}'"
+  register: thermal_policy_info
+  loop: "{{ intersight_templates['ServerTemplate'] | default([]) }}"
+  loop_control:
+    loop_var: server_template
+    extended: yes
+  when: template_operation == "deploy" and intersight_templates['ServerTemplate'] is defined and server_template.thermal_policy is defined and server_template.thermal_policy != ''
+
+# Attach Policies to Server Template
+- name: "Attach Policies to Server Template: {{ server_template.name }}"
+  vars:
+    server_template_moid: "{{ server_template_create_result.results[ansible_loop.index0].api_response.Moid }}"
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: "/server/ProfileTemplates/{{ server_template_moid }}"
+    api_body:
+      PolicyBucket: |
+        {%- set policies = [] -%}
+        {%- if bios_policy_info.results is defined and bios_policy_info.results[ansible_loop.index0].api_response is defined and (bios_policy_info.results[ansible_loop.index0].api_response.Moid is defined or (bios_policy_info.results[ansible_loop.index0].api_response.Results is defined and bios_policy_info.results[ansible_loop.index0].api_response.Results | length > 0)) -%}
+          {%- set _ = policies.append({"ObjectType": "bios.Policy", "Moid": bios_policy_info.results[ansible_loop.index0].api_response.Moid | default(bios_policy_info.results[ansible_loop.index0].api_response.Results[0].Moid, true)}) -%}
+        {%- endif -%}
+        {%- if boot_policy_info.results is defined and boot_policy_info.results[ansible_loop.index0].api_response is defined and (boot_policy_info.results[ansible_loop.index0].api_response.Moid is defined or (boot_policy_info.results[ansible_loop.index0].api_response.Results is defined and boot_policy_info.results[ansible_loop.index0].api_response.Results | length > 0)) -%}
+          {%- set _ = policies.append({"ObjectType": "boot.PrecisionPolicy", "Moid": boot_policy_info.results[ansible_loop.index0].api_response.Moid | default(boot_policy_info.results[ansible_loop.index0].api_response.Results[0].Moid, true)}) -%}
+        {%- endif -%}
+        {%- if lan_connectivity_policy_info.results is defined and lan_connectivity_policy_info.results[ansible_loop.index0].api_response is defined and (lan_connectivity_policy_info.results[ansible_loop.index0].api_response.Moid is defined or (lan_connectivity_policy_info.results[ansible_loop.index0].api_response.Results is defined and lan_connectivity_policy_info.results[ansible_loop.index0].api_response.Results | length > 0)) -%}
+          {%- set _ = policies.append({"ObjectType": "vnic.LanConnectivityPolicy", "Moid": lan_connectivity_policy_info.results[ansible_loop.index0].api_response.Moid | default(lan_connectivity_policy_info.results[ansible_loop.index0].api_response.Results[0].Moid, true)}) -%}
+        {%- endif -%}
+        {%- if storage_policy_info.results is defined and storage_policy_info.results[ansible_loop.index0].api_response is defined and (storage_policy_info.results[ansible_loop.index0].api_response.Moid is defined or (storage_policy_info.results[ansible_loop.index0].api_response.Results is defined and storage_policy_info.results[ansible_loop.index0].api_response.Results | length > 0)) -%}
+          {%- set _ = policies.append({"ObjectType": "storage.StoragePolicy", "Moid": storage_policy_info.results[ansible_loop.index0].api_response.Moid | default(storage_policy_info.results[ansible_loop.index0].api_response.Results[0].Moid, true)}) -%}
+        {%- endif -%}
+        {%- if imc_access_policy_info.results is defined and imc_access_policy_info.results[ansible_loop.index0].api_response is defined and (imc_access_policy_info.results[ansible_loop.index0].api_response.Moid is defined or (imc_access_policy_info.results[ansible_loop.index0].api_response.Results is defined and imc_access_policy_info.results[ansible_loop.index0].api_response.Results | length > 0)) -%}
+          {%- set _ = policies.append({"ObjectType": "access.Policy", "Moid": imc_access_policy_info.results[ansible_loop.index0].api_response.Moid | default(imc_access_policy_info.results[ansible_loop.index0].api_response.Results[0].Moid, true)}) -%}
+        {%- endif -%}
+        {%- if local_user_policy_info.results is defined and local_user_policy_info.results[ansible_loop.index0].api_response is defined and (local_user_policy_info.results[ansible_loop.index0].api_response.Moid is defined or (local_user_policy_info.results[ansible_loop.index0].api_response.Results is defined and local_user_policy_info.results[ansible_loop.index0].api_response.Results | length > 0)) -%}
+          {%- set _ = policies.append({"ObjectType": "iam.EndPointUserPolicy", "Moid": local_user_policy_info.results[ansible_loop.index0].api_response.Moid | default(local_user_policy_info.results[ansible_loop.index0].api_response.Results[0].Moid, true)}) -%}
+        {%- endif -%}
+        {%- if kvm_policy_info.results is defined and kvm_policy_info.results[ansible_loop.index0].api_response is defined and (kvm_policy_info.results[ansible_loop.index0].api_response.Moid is defined or (kvm_policy_info.results[ansible_loop.index0].api_response.Results is defined and kvm_policy_info.results[ansible_loop.index0].api_response.Results | length > 0)) -%}
+          {%- set _ = policies.append({"ObjectType": "kvm.Policy", "Moid": kvm_policy_info.results[ansible_loop.index0].api_response.Moid | default(kvm_policy_info.results[ansible_loop.index0].api_response.Results[0].Moid, true)}) -%}
+        {%- endif -%}
+        {%- if power_policy_info.results is defined and power_policy_info.results[ansible_loop.index0].api_response is defined and (power_policy_info.results[ansible_loop.index0].api_response.Moid is defined or (power_policy_info.results[ansible_loop.index0].api_response.Results is defined and power_policy_info.results[ansible_loop.index0].api_response.Results | length > 0)) -%}
+          {%- set _ = policies.append({"ObjectType": "power.Policy", "Moid": power_policy_info.results[ansible_loop.index0].api_response.Moid | default(power_policy_info.results[ansible_loop.index0].api_response.Results[0].Moid, true)}) -%}
+        {%- endif -%}
+        {%- if thermal_policy_info.results is defined and thermal_policy_info.results[ansible_loop.index0].api_response is defined and (thermal_policy_info.results[ansible_loop.index0].api_response.Moid is defined or (thermal_policy_info.results[ansible_loop.index0].api_response.Results is defined and thermal_policy_info.results[ansible_loop.index0].api_response.Results | length > 0)) -%}
+          {%- set _ = policies.append({"ObjectType": "thermal.Policy", "Moid": thermal_policy_info.results[ansible_loop.index0].api_response.Moid | default(thermal_policy_info.results[ansible_loop.index0].api_response.Results[0].Moid, true)}) -%}
+        {%- endif -%}
+        {{ policies }}
+    state: present
+  loop: "{{ intersight_templates['ServerTemplate'] | default([]) }}"
+  loop_control:
+    loop_var: server_template
+    extended: yes
+  when: template_operation == "deploy" and intersight_templates['ServerTemplate'] is defined and server_template_create_result.results is defined

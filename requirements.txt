@@ -1,0 +1,11 @@
+# Python / Intersight SDK
+intersight
+pyyaml
+requests
+
+# Ansible
+ansible
+ansible-runner
+
+# Terraform — install the binary separately, not via pip:
+# https://developer.hashicorp.com/terraform/install

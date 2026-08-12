@@ -1,0 +1,86 @@
+---
+# Deploy Power Policy from merged configuration
+- name: "Deploy Power Policy: {{ power_policy.name }}"
+  vars:
+    # Parse JSON configuration from 'others' field if it exists
+    power_config: >-
+      {%- if power_policy.others is defined -%}
+        {%- if power_policy.others is string -%}
+          {{ power_policy.others | from_json }}
+        {%- else -%}
+          {{ power_policy.others }}
+        {%- endif -%}
+      {%- else -%}
+        {}
+      {%- endif -%}
+    
+    # Extract configuration values with defaults
+    power_priority: "{{ power_config.power_priority | default('Low') }}"
+    power_profiling: "{{ power_config.power_profiling | default('Enabled') }}"
+    power_restore: "{{ power_config.power_restore_state | default('AlwaysOff') }}"
+    power_save_mode: "{{ power_config.power_save_mode | default('Enabled') }}"
+    power_redundancy: "{{ power_config.redundancy_mode | default('Grid') }}"
+    dynamic_power_rebalancing: "{{ power_config.dynamic_rebalancing | default('Disabled') }}"
+    extended_power_capacity: "{{ power_config.extended_power_capacity | default('Enabled') }}"
+    processor_package_power_limit: "{{ power_config.processor_package_power_limit | default('Default') }}"
+
+  cisco.intersight.intersight_power_policy:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    organization: "{{ power_policy.organization | default('default') }}"
+    name: "{{ power_policy.name }}"
+    description: "{{ power_policy.description | default('Power policy created with Ansible') }}"
+    dynamic_power_rebalancing: "{{ dynamic_power_rebalancing }}"
+    extended_power_capacity: "{{ extended_power_capacity }}"
+    power_priority: "{{ power_priority }}"
+    power_profiling: "{{ power_profiling }}"
+    power_restore: "{{ power_restore }}"
+    power_save_mode: "{{ power_save_mode }}"
+    power_redundancy: "{{ power_redundancy }}"
+    target_platform: "All"
+    state: "{{ state | default('present') }}"
+  register: power_policy_create_result
+  loop: "{{ intersight_chassis_policy_config.powerpolicy | default([]) }}"
+  loop_control:
+    loop_var: power_policy
+  when: policy_operation == "deploy" and intersight_chassis_policy_config.powerpolicy is defined and intersight_chassis_policy_config.powerpolicy | length > 0
+
+# Fetch all Power Policies
+- name: Fetch all Power Policies
+  cisco.intersight.intersight_power_policy_info:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+  register: power_policies_all_result
+  when: policy_operation == "fetch"
+
+# Transform Power Policies to standard format
+- name: Transform Power Policies
+  set_fact:
+    transformed_power_policies: >-
+      {%- set policies_list = [] -%}
+      {%- if power_policies_all_result.api_response is defined and power_policies_all_result.api_response | type_debug == 'list' -%}
+        {%- for policy in power_policies_all_result.api_response -%}
+          {%- set transformed_policy = {
+            'name': policy.get('Name', ''),
+            'description': policy.get('Description', ''),
+            'organization': policy.get('Organization', {}).get('Name', 'default'),
+            'organization_moid': policy.get('Organization', {}).get('Moid', ''),
+            'moid': policy.get('Moid', ''),
+            'others': {
+              'power_profiling': policy.get('PowerProfiling', 'Enabled'),
+              'power_priority': policy.get('PowerPriority', 'Low'),
+              'power_restore_state': policy.get('PowerRestoreState', 'AlwaysOff'),
+              'power_save_mode': policy.get('PowerSaveMode', 'Enabled'),
+              'redundancy_mode': policy.get('RedundancyMode', 'Grid'),
+              'dynamic_rebalancing': policy.get('DynamicRebalancing', 'Disabled'),
+              'extended_power_capacity': policy.get('ExtendedPowerCapacity', 'Enabled'),
+              'processor_package_power_limit': policy.get('ProcessorPackagePowerLimit', 'Default')
+            }
+          } -%}
+          {%- set _ = policies_list.append(transformed_policy) -%}
+        {%- endfor -%}
+      {%- endif -%}
+      {{ policies_list }}
+  when: policy_operation == "fetch" and power_policies_all_result.api_response is defined

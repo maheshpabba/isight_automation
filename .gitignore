@@ -216,3 +216,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+Intersight-SecretKey.txt
+
+# Generated inventory snapshots — contain live infrastructure data, never commit
+**/inventory/
+inventory/

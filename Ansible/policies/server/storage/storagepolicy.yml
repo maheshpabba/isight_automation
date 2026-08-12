@@ -1,0 +1,111 @@
+---
+# Get Organization Moid for Storage Policy creation
+- name: "Get Organization Moid for {{ storage_policy.organization | default('default') }}"
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: "/organization/Organizations"
+    query_params:
+      "$filter": "Name eq '{{ storage_policy.organization | default('default') }}'"
+  register: org_response
+  loop: "{{ intersight_server_policy_config.storagepolicy | default([]) }}"
+  loop_control:
+    loop_var: storage_policy
+  when: policy_operation == "deploy" and intersight_server_policy_config.storagepolicy is defined
+
+# Deploy Storage Policy using REST API
+- name: "Deploy Storage Policy via REST API: {{ storage_policy.name }}"
+  vars:
+    # Parse JSON configuration from 'others' field
+    storage_config: >-
+      {%- if storage_policy.others is defined -%}
+        {%- if storage_policy.others is string -%}
+          {{ storage_policy.others | from_json }}
+        {%- else -%}
+          {{ storage_policy.others }}
+        {%- endif -%}
+      {%- else -%}
+        {}
+      {%- endif -%}
+    
+    # Get the organization Moid from the org_response
+    organization_moid: "{{ org_response.results[ansible_loop.index0].api_response.Moid }}"
+
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: /storage/StoragePolicies
+    api_body:
+      Name: "{{ storage_policy.name }}"
+      Description: "{{ storage_policy.description | default('Storage policy created via REST API') }}"
+      Organization:
+        ObjectType: "organization.Organization"
+        Moid: "{{ organization_moid }}"
+      
+      # Global Drive Settings
+      DefaultDriveMode: "{{ storage_config.default_drive_mode | default('Jbod') }}"
+      UnusedDisksState: "{{ storage_config.unused_disks_state | default('Jbod') }}"
+      
+      # M.2 Configuration
+      M2VirtualDrive:
+        Enable: "{{ storage_config.m2_virtual_drive.enable | default(true) }}"
+        ControllerSlot: "{{ storage_config.m2_virtual_drive.controller_slot | default('MSTOR-RAID-1') }}"
+      
+      # RAID 0 Configuration
+      Raid0Drive:
+        Enable: "{{ storage_config.raid0_drive.enable | default(false) }}"
+
+  register: storage_policy_create_result
+  loop: "{{ intersight_server_policy_config.storagepolicy | default([]) }}"
+  loop_control:
+    loop_var: storage_policy
+    extended: yes
+  when: policy_operation == "deploy" and intersight_server_policy_config.storagepolicy is defined
+
+# Fetch all Storage Policies using REST API
+- name: Fetch all Storage Policies via REST API
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: "/storage/StoragePolicies"
+  register: storage_policies_all_result
+  when: policy_operation == "fetch"
+
+- name: Transform Storage Policies Data
+  set_fact:
+    transformed_storage_policies: |
+      {%- set policies_list = [] -%}
+      {%- if storage_policies_all_result.api_response is defined -%}
+        {%- if storage_policies_all_result.api_response.Results is defined -%}
+          {%- set policies_data = storage_policies_all_result.api_response.Results -%}
+        {%- else -%}
+          {%- set policies_data = [storage_policies_all_result.api_response] -%}
+        {%- endif -%}
+        {%- for policy in policies_data -%}
+          {%- set transformed_policy = {
+            'name': policy.get('Name', ''),
+            'description': policy.get('Description', ''),
+            'moid': policy.get('Moid', ''),
+            'organization': policy.get('Organization', {}).get('Name', 'default'),
+            'organization_moid': policy.get('Organization', {}).get('Moid', ''),
+            'tags': policy.get('Tags', []),
+            'others': {
+              'default_drive_mode': policy.get('DefaultDriveMode', 'Jbod'),
+              'unused_disks_state': policy.get('UnusedDisksState', 'Jbod'),
+              'm2_virtual_drive': {
+                'enable': policy.get('M2VirtualDrive', {}).get('Enable', true),
+                'controller_slot': policy.get('M2VirtualDrive', {}).get('ControllerSlot', 'MSTOR-RAID-1')
+              },
+              'raid0_drive': {
+                'enable': policy.get('Raid0Drive', {}).get('Enable', false)
+              }
+            }
+          } -%}
+          {%- set _ = policies_list.append(transformed_policy) -%}
+        {%- endfor -%}
+      {%- endif -%}
+      {{ policies_list }}
+  when: policy_operation == "fetch" and storage_policies_all_result.api_response is defined

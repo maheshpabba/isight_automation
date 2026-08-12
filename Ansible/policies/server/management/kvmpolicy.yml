@@ -1,0 +1,83 @@
+---
+# Deploy KVM Policy from merged configuration
+- name: Deploy KVM Policy
+  vars:
+    # Parse JSON configuration from 'others' field
+    kvm_config: >-
+      {%- if kvm_policy.others is defined -%}
+        {%- if kvm_policy.others is string -%}
+          {{ kvm_policy.others | from_json }}
+        {%- else -%}
+          {{ kvm_policy.others }}
+        {%- endif -%}
+      {%- else -%}
+        {}
+      {%- endif -%}
+
+  cisco.intersight.intersight_kvm_policy:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    organization: "{{ kvm_policy.organization | default('default') }}"
+    name: "{{ kvm_policy.name }}"
+    description: "{{ kvm_policy.description | default('KVM policy created with Ansible') }}"
+    enabled: "{{ kvm_config.enabled | default('true') }}"
+    enable_video_encryption: "{{ kvm_config.enable_video_encryption | default('true') }}"
+    enable_local_server_video: "{{ kvm_config.enable_local_server_video | default('true') }}"
+    remote_port: "{{ kvm_config.remote_port | default(2068) }}"
+    maximum_sessions: "{{ kvm_config.maximum_sessions | default(4) }}"
+    tunneled_kvm_enabled: "{{ kvm_config.tunneled_kvm_enabled | default('false') }}"
+    state: "{{ state | default('present') }}"
+  register: kvm_policy_create_result
+  loop: "{{ intersight_server_policy_config.kvmpolicy | default([]) }}"
+  loop_control:
+    loop_var: kvm_policy
+  when: policy_operation == "deploy" and intersight_server_policy_config.kvmpolicy is defined
+
+# Fetch all KVM Policies using REST API
+- name: Fetch all KVM Policies
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: "/kvm/Policies"
+    api_body: {}
+    query_params:
+      $filter: "ObjectType eq 'kvm.Policy'"
+      $top: 1000
+  register: kvm_policies_all_result
+  when: policy_operation == "fetch"
+
+- name: Transform KVM Policies Data
+  set_fact:
+    transformed_kvm_policies: |
+      {%- set policies_list = [] -%}
+      {%- if kvm_policies_all_result.api_response is defined -%}
+        {%- if kvm_policies_all_result.api_response is iterable and kvm_policies_all_result.api_response is not string and kvm_policies_all_result.api_response is not mapping -%}
+          {%- set policies_data = kvm_policies_all_result.api_response -%}
+        {%- elif kvm_policies_all_result.api_response.Results is defined -%}
+          {%- set policies_data = kvm_policies_all_result.api_response.Results -%}
+        {%- else -%}
+          {%- set policies_data = [kvm_policies_all_result.api_response] -%}
+        {%- endif -%}
+        {%- for policy in policies_data -%}
+          {%- set transformed_policy = {
+            'name': policy.get('Name', ''),
+            'description': policy.get('Description', ''),
+            'moid': policy.get('Moid', ''),
+            'organization': policy.get('Organization', {}).get('Name', 'default'),
+            'organization_moid': policy.get('Organization', {}).get('Moid', ''),
+            'tags': policy.get('Tags', []),
+            'others': {
+              'enable_video_encryption': policy.get('EnableVideoEncryption', 'true'),
+              'enable_local_server_video': policy.get('EnableLocalServerVideo', 'true'),
+              'maximum_sessions': policy.get('MaximumSessions', 4),
+              'remote_port': policy.get('RemotePort', 2068),
+              'enabled': policy.get('Enabled', 'true')
+            }
+          } -%}
+          {%- set _ = policies_list.append(transformed_policy) -%}
+        {%- endfor -%}
+      {%- endif -%}
+      {{ policies_list }}
+  when: policy_operation == "fetch" and kvm_policies_all_result.api_response is defined

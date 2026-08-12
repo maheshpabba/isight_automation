@@ -1,0 +1,291 @@
+---
+# Restore Intersight resources from inventory.json snapshot.
+#
+# Usage:
+#   ansible-playbook Ansible/isight_restore.yml
+#   ansible-playbook Ansible/isight_restore.yml --extra-vars "dry_run=true"
+#
+# Logic: for each resource recorded in inventory.json, query Intersight to
+# confirm it still exists. If missing, recreate it using the snapshot data.
+# Existing resources are never modified.
+
+- name: "Restore Intersight Resources from Inventory Snapshot"
+  hosts: localhost
+  gather_facts: false
+  collections:
+    - cisco.intersight
+
+  vars:
+    dry_run: false
+    inventory_file: "{{ playbook_dir }}/../Python/inventory/inventory.json"
+    api_private_key: "{{ lookup('file', playbook_dir + '/../Ansible/Intersight-SecretKey.txt') }}"
+    api_key_id: "{{ api_key }}"
+    api_uri: "{{ endpoint | default('https://intersight.com') }}"
+
+  pre_tasks:
+    - name: Load inventory snapshot
+      ansible.builtin.include_vars:
+        file: "{{ inventory_file }}"
+        name: inv
+      tags: always
+
+    - name: Warn if dry_run is enabled
+      ansible.builtin.debug:
+        msg: "DRY RUN mode — no changes will be made to Intersight."
+      when: dry_run | bool
+
+  # ------------------------------------------------------------------ POOLS
+
+  tasks:
+    # ---- IP Pools -----------------------------------------------------------
+    - name: "Check / restore IP pools"
+      when: inv.pools.ip_pools is defined
+      block:
+        - name: Query existing IP pool
+          cisco.intersight.intersight_rest_api:
+            api_private_key: "{{ api_private_key }}"
+            api_key_id: "{{ api_key_id }}"
+            api_uri: "{{ api_uri }}"
+            resource_path: /ippool/Pools
+            query_params:
+              $filter: "Name eq '{{ item.name }}'"
+          loop: "{{ inv.pools.ip_pools }}"
+          loop_control:
+            label: "{{ item.name }}"
+          register: ip_pool_check
+
+        - name: Restore missing IP pools
+          cisco.intersight.intersight_rest_api:
+            api_private_key: "{{ api_private_key }}"
+            api_key_id: "{{ api_key_id }}"
+            api_uri: "{{ api_uri }}"
+            resource_path: /ippool/Pools
+            api_body:
+              Name: "{{ item.item.name }}"
+              Description: "{{ item.item.description | default('') }}"
+              IpV4Blocks: "{{ item.item.others.ipv4_block | default([]) }}"
+              IpV4Config: "{{ item.item.others.ipv4_config | default({}) }}"
+          loop: "{{ ip_pool_check.results }}"
+          loop_control:
+            label: "{{ item.item.name }}"
+          when:
+            - not dry_run | bool
+            - item.api_response.Results | length == 0
+
+    # ---- MAC Pools ----------------------------------------------------------
+    - name: "Check / restore MAC pools"
+      when: inv.pools.mac_pools is defined
+      block:
+        - name: Query existing MAC pool
+          cisco.intersight.intersight_rest_api:
+            api_private_key: "{{ api_private_key }}"
+            api_key_id: "{{ api_key_id }}"
+            api_uri: "{{ api_uri }}"
+            resource_path: /macpool/Pools
+            query_params:
+              $filter: "Name eq '{{ item.name }}'"
+          loop: "{{ inv.pools.mac_pools }}"
+          loop_control:
+            label: "{{ item.name }}"
+          register: mac_pool_check
+
+        - name: Restore missing MAC pools
+          cisco.intersight.intersight_rest_api:
+            api_private_key: "{{ api_private_key }}"
+            api_key_id: "{{ api_key_id }}"
+            api_uri: "{{ api_uri }}"
+            resource_path: /macpool/Pools
+            api_body:
+              Name: "{{ item.item.name }}"
+              Description: "{{ item.item.description | default('') }}"
+              MacBlocks: "{{ item.item.others.mac_blocks | default([]) }}"
+          loop: "{{ mac_pool_check.results }}"
+          loop_control:
+            label: "{{ item.item.name }}"
+          when:
+            - not dry_run | bool
+            - item.api_response.Results | length == 0
+
+    # ---- UUID Pools ---------------------------------------------------------
+    - name: "Check / restore UUID pools"
+      when: inv.pools.uuid_pools is defined
+      block:
+        - name: Query existing UUID pool
+          cisco.intersight.intersight_rest_api:
+            api_private_key: "{{ api_private_key }}"
+            api_key_id: "{{ api_key_id }}"
+            api_uri: "{{ api_uri }}"
+            resource_path: /uuidpool/Pools
+            query_params:
+              $filter: "Name eq '{{ item.name }}'"
+          loop: "{{ inv.pools.uuid_pools }}"
+          loop_control:
+            label: "{{ item.name }}"
+          register: uuid_pool_check
+
+        - name: Restore missing UUID pools
+          cisco.intersight.intersight_rest_api:
+            api_private_key: "{{ api_private_key }}"
+            api_key_id: "{{ api_key_id }}"
+            api_uri: "{{ api_uri }}"
+            resource_path: /uuidpool/Pools
+            api_body:
+              Name: "{{ item.item.name }}"
+              Description: "{{ item.item.description | default('') }}"
+              UuidSuffixBlocks: "{{ item.item.others.uuid_blocks | default([]) }}"
+          loop: "{{ uuid_pool_check.results }}"
+          loop_control:
+            label: "{{ item.item.name }}"
+          when:
+            - not dry_run | bool
+            - item.api_response.Results | length == 0
+
+  # ------------------------------------------------------------------ POLICIES
+
+    # ---- BIOS Policy --------------------------------------------------------
+    - name: "Check / restore BIOS policies"
+      when: inv.policies.server.compute.biospolicies is defined
+      block:
+        - name: Query existing BIOS policy
+          cisco.intersight.intersight_rest_api:
+            api_private_key: "{{ api_private_key }}"
+            api_key_id: "{{ api_key_id }}"
+            api_uri: "{{ api_uri }}"
+            resource_path: /bios/Policies
+            query_params:
+              $filter: "Name eq '{{ item.name }}'"
+          loop: "{{ inv.policies.server.compute.biospolicies }}"
+          loop_control:
+            label: "{{ item.name }}"
+          register: bios_check
+
+        - name: Restore missing BIOS policies
+          cisco.intersight.intersight_rest_api:
+            api_private_key: "{{ api_private_key }}"
+            api_key_id: "{{ api_key_id }}"
+            api_uri: "{{ api_uri }}"
+            resource_path: /bios/Policies
+            api_body:
+              Name: "{{ item.item.name }}"
+              Description: "{{ item.item.description | default('') }}"
+          loop: "{{ bios_check.results }}"
+          loop_control:
+            label: "{{ item.item.name }}"
+          when:
+            - not dry_run | bool
+            - item.api_response.Results | length == 0
+
+    # ---- KVM Policy ---------------------------------------------------------
+    - name: "Check / restore KVM policies"
+      when: inv.policies.server.management.kvmpolicies is defined
+      block:
+        - name: Query existing KVM policy
+          cisco.intersight.intersight_rest_api:
+            api_private_key: "{{ api_private_key }}"
+            api_key_id: "{{ api_key_id }}"
+            api_uri: "{{ api_uri }}"
+            resource_path: /kvm/Policies
+            query_params:
+              $filter: "Name eq '{{ item.name }}'"
+          loop: "{{ inv.policies.server.management.kvmpolicies }}"
+          loop_control:
+            label: "{{ item.name }}"
+          register: kvm_check
+
+        - name: Restore missing KVM policies
+          cisco.intersight.intersight_rest_api:
+            api_private_key: "{{ api_private_key }}"
+            api_key_id: "{{ api_key_id }}"
+            api_uri: "{{ api_uri }}"
+            resource_path: /kvm/Policies
+            api_body:
+              Name: "{{ item.item.name }}"
+              Description: "{{ item.item.description | default('') }}"
+              Enabled: "{{ item.item.others.enabled | default(true) }}"
+              MaximumSessions: "{{ item.item.others.maximum_sessions | default(3) }}"
+              RemotePort: "{{ item.item.others.remote_port | default(2068) }}"
+              EnableVideoEncryption: "{{ item.item.others.enable_video_encryption | default(true) }}"
+              EnableLocalServerVideo: "{{ item.item.others.enable_local_server_video | default(true) }}"
+              TunneledKvmEnabled: "{{ item.item.others.tunneled_kvm_enabled | default(false) }}"
+          loop: "{{ kvm_check.results }}"
+          loop_control:
+            label: "{{ item.item.name }}"
+          when:
+            - not dry_run | bool
+            - item.api_response.Results | length == 0
+
+  # ------------------------------------------------------------------ TEMPLATES
+
+    - name: "Check / restore server templates"
+      when: inv.templates.server is defined
+      block:
+        - name: Query existing server template
+          cisco.intersight.intersight_rest_api:
+            api_private_key: "{{ api_private_key }}"
+            api_key_id: "{{ api_key_id }}"
+            api_uri: "{{ api_uri }}"
+            resource_path: /server/ProfileTemplates
+            query_params:
+              $filter: "Name eq '{{ item.name }}'"
+          loop: "{{ inv.templates.server }}"
+          loop_control:
+            label: "{{ item.name }}"
+          register: server_template_check
+
+        - name: Restore missing server templates
+          cisco.intersight.intersight_rest_api:
+            api_private_key: "{{ api_private_key }}"
+            api_key_id: "{{ api_key_id }}"
+            api_uri: "{{ api_uri }}"
+            resource_path: /server/ProfileTemplates
+            api_body:
+              Name: "{{ item.item.name }}"
+              Description: "{{ item.item.description | default('') }}"
+          loop: "{{ server_template_check.results }}"
+          loop_control:
+            label: "{{ item.item.name }}"
+          when:
+            - not dry_run | bool
+            - item.api_response.Results | length == 0
+
+  # ------------------------------------------------------------------ PROFILES
+
+    - name: "Check / restore server profiles"
+      when: inv.profiles.server is defined
+      block:
+        - name: Query existing server profile
+          cisco.intersight.intersight_rest_api:
+            api_private_key: "{{ api_private_key }}"
+            api_key_id: "{{ api_key_id }}"
+            api_uri: "{{ api_uri }}"
+            resource_path: /server/Profiles
+            query_params:
+              $filter: "Name eq '{{ item.name }}'"
+          loop: "{{ inv.profiles.server }}"
+          loop_control:
+            label: "{{ item.name }}"
+          register: server_profile_check
+
+        - name: Restore missing server profiles
+          cisco.intersight.intersight_rest_api:
+            api_private_key: "{{ api_private_key }}"
+            api_key_id: "{{ api_key_id }}"
+            api_uri: "{{ api_uri }}"
+            resource_path: /server/Profiles
+            api_body:
+              Name: "{{ item.item.name }}"
+              Description: "{{ item.item.description | default('') }}"
+              TargetPlatform: "{{ item.item.target_platform | default('FIAttached') }}"
+          loop: "{{ server_profile_check.results }}"
+          loop_control:
+            label: "{{ item.item.name }}"
+          when:
+            - not dry_run | bool
+            - item.api_response.Results | length == 0
+
+  post_tasks:
+    - name: Restore summary
+      ansible.builtin.debug:
+        msg: >-
+          Restore playbook complete.
+          {{ 'DRY RUN — no changes were applied.' if dry_run | bool else 'Review output above for created/skipped resources.' }}

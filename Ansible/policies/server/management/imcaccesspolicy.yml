@@ -1,0 +1,86 @@
+---
+# Deploy IMC Access Policy from merged configuration
+- name: Deploy IMC Access Policy
+  vars:
+    # Parse JSON configuration from 'others' field
+    imc_config: >-
+      {%- if imc_policy.others is defined -%}
+        {%- if imc_policy.others is string -%}
+          {{ imc_policy.others | from_json }}
+        {%- else -%}
+          {{ imc_policy.others }}
+        {%- endif -%}
+      {%- else -%}
+        {}
+      {%- endif -%}
+    access_type: "{{ imc_config.access_type | default({'enable_ip_v4': true, 'enable_ip_v6': false}) }}"
+    access_config: "{{ imc_config.access_configuration_type | default({'configure_inband': true, 'configure_out_of_band': true}) }}"
+
+  cisco.intersight.intersight_imc_access_policy:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    organization: "{{ imc_policy.organization | default('default') }}"
+    name: "{{ imc_policy.name }}"
+    description: "{{ imc_policy.description | default('IMC Access policy created with Ansible') }}"
+    vlan_id: "{{ imc_policy.inband_vlan | default(omit) }}"
+    ip_pool: "{{ imc_policy.inband_ippool | default(omit) }}"
+    out_of_band: "{{ access_config.configure_out_of_band | default(true) }}"
+    state: "{{ state | default('present') }}"
+  register: imc_policy_create_result
+  loop: "{{ intersight_server_policy_config.imcaccesspolicy | default([]) }}"
+  loop_control:
+    loop_var: imc_policy
+  when: policy_operation == "deploy" and intersight_server_policy_config.imcaccesspolicy is defined
+
+- name: Fetch all IMC Access Policies using REST API
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: "/access/Policies"
+    api_body: {}
+    query_params:
+      $filter: "ObjectType eq 'access.Policy'"
+      $top: 1000
+  register: imc_policies_all_result
+  when: policy_operation == "fetch"
+
+- name: Transform IMC Access Policies Data
+  set_fact:
+    transformed_imc_policies: |
+      {%- set policies_list = [] -%}
+      {%- if imc_policies_all_result.api_response is defined -%}
+        {%- if imc_policies_all_result.api_response is iterable and imc_policies_all_result.api_response is not string and imc_policies_all_result.api_response is not mapping -%}
+          {%- set policies_data = imc_policies_all_result.api_response -%}
+        {%- elif imc_policies_all_result.api_response.Results is defined -%}
+          {%- set policies_data = imc_policies_all_result.api_response.Results -%}
+        {%- else -%}
+          {%- set policies_data = [imc_policies_all_result.api_response] -%}
+        {%- endif -%}
+        {%- for policy in policies_data -%}
+          {%- set transformed_policy = {
+            'name': policy.get('Name', ''),
+            'description': policy.get('Description', ''),
+            'moid': policy.get('Moid', ''),
+            'organization': policy.get('Organization', {}).get('Name', 'default'),
+            'organization_moid': policy.get('Organization', {}).get('Moid', ''),
+            'tags': policy.get('Tags', []),
+            'others': {
+              'inband_vlan': policy.get('InbandVlan', {}),
+              'inband_ippool': policy.get('InbandIpPool', {}),
+              'access_type': {
+                'enable_ip_v4': policy.get('Ipv4AddressConfiguration', {}).get('EnableIpV4', 'true'),
+                'enable_ip_v6': policy.get('Ipv6AddressConfiguration', {}).get('EnableIpV6', 'false')
+              },
+              'access_configuration_type': {
+                'configure_inband': policy.get('InbandAccessConfiguration', {}).get('EnableInband', 'true'),
+                'configure_out_of_band': policy.get('OutOfBandAccessConfiguration', {}).get('EnableOutOfBand', 'true')
+              }
+            }
+          } -%}
+          {%- set _ = policies_list.append(transformed_policy) -%}
+        {%- endfor -%}
+      {%- endif -%}
+      {{ policies_list }}
+  when: policy_operation == "fetch" and imc_policies_all_result.api_response is defined

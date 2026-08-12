@@ -1,0 +1,145 @@
+---
+# Deploy Ethernet Adapter Policy from merged configuration
+- name: "Deploy Ethernet Adapter Policy: {{ ethernet_adapter_policy.name }}"
+  vars:
+    # Parse JSON configuration from 'others' field
+    adapter_config: >-
+      {%- if ethernet_adapter_policy.others is defined -%}
+        {%- if ethernet_adapter_policy.others is string -%}
+          {{ ethernet_adapter_policy.others | from_json }}
+        {%- else -%}
+          {{ ethernet_adapter_policy.others }}
+        {%- endif -%}
+      {%- else -%}
+        {}
+      {%- endif -%}
+
+  cisco.intersight.intersight_ethernet_adapter_policy:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    organization: "{{ ethernet_adapter_policy.organization | default('default') }}"
+    name: "{{ ethernet_adapter_policy.name }}"
+    description: "{{ ethernet_adapter_policy.description | default('Ethernet Adapter policy created with Ansible') }}"
+    # Feature flags
+    advanced_filter: "{{ adapter_config.get('advanced_filter', false) }}"
+    interrupt_scaling: "{{ adapter_config.get('interrupt_scaling', false) }}"
+    vxlan_enabled: "{{ adapter_config.get('vxlan_settings', {}).get('enabled', false) }}"
+    ptp_enabled: "{{ adapter_config.get('ptp_enabled', false) }}"
+    # Queue counts
+    interrupt_count: "{{ adapter_config.get('interrupt_settings', {}).get('count', 11) }}"
+    rx_queue_count: "{{ adapter_config.get('rx_queue_settings', {}).get('count', 8) }}"
+    tx_queue_count: "{{ adapter_config.get('tx_queue_settings', {}).get('count', 1) }}"
+    completion_queue_count: "{{ adapter_config.get('completion_queue_settings', {}).get('count', 9) }}"
+    # RoCE settings
+    roce_enabled: "{{ adapter_config.get('roce_settings', {}).get('enabled', false) }}"
+    roce_queue_pairs: "{{ adapter_config.get('roce_settings', {}).get('queue_pairs', 256) }}"
+    roce_memory_regions: "{{ adapter_config.get('roce_settings', {}).get('memory_regions', 131072) }}"
+    roce_resource_groups: "{{ adapter_config.get('roce_settings', {}).get('resource_groups', 2) }}"
+    roce_version: "{{ adapter_config.get('roce_settings', {}).get('version', 2) }}"
+    roce_class_of_service: "{{ adapter_config.get('roce_settings', {}).get('class_of_service', 5) }}"
+    # EtherChannel settings
+    etherchannel_pinning_enabled: "{{ adapter_config.get('etherchannel_pinning_enabled', false) }}"
+    # RSS settings
+    rss_enabled: "{{ adapter_config.get('rss_settings', true) }}"
+    rss_ipv4_hash: "{{ adapter_config.get('rss_hash_settings', {}).get('ipv4_hash', true) }}"
+    rss_ipv6_hash: "{{ adapter_config.get('rss_hash_settings', {}).get('ipv6_hash', true) }}"
+    rss_tcp_ipv4_hash: "{{ adapter_config.get('rss_hash_settings', {}).get('tcp_ipv4_hash', true) }}"
+    rss_tcp_ipv6_hash: "{{ adapter_config.get('rss_hash_settings', {}).get('tcp_ipv6_hash', true) }}"
+    rss_udp_ipv4_hash: "{{ adapter_config.get('rss_hash_settings', {}).get('udp_ipv4_hash', false) }}"
+    rss_udp_ipv6_hash: "{{ adapter_config.get('rss_hash_settings', {}).get('udp_ipv6_hash', false) }}"
+    # Additional settings
+    uplink_failback_timeout: "{{ adapter_config.get('uplink_failback_timeout', 5) }}"
+    state: "{{ state | default('present') }}"
+  register: ethernet_adapter_policy_create_result
+  loop: "{{ intersight_server_policy_config.ethernetadapterpolicy | default([]) }}"
+  loop_control:
+    loop_var: ethernet_adapter_policy
+  when: policy_operation == "deploy" and intersight_server_policy_config.ethernetadapterpolicy is defined
+
+# Fetch all Ethernet Adapter Policies
+- name: Fetch all Ethernet Adapter Policies
+  cisco.intersight.intersight_ethernet_adapter_policy_info:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+  register: ethernet_adapter_policies_all_result
+  when: policy_operation == "fetch"
+
+- name: Transform Ethernet Adapter Policies Data
+  set_fact:
+    transformed_ethernet_adapter_policies: |
+      {%- set policies_list = [] -%}
+      {%- if ethernet_adapter_policies_all_result.api_response is defined -%}
+        {%- if ethernet_adapter_policies_all_result.api_response is iterable and ethernet_adapter_policies_all_result.api_response is not string and ethernet_adapter_policies_all_result.api_response is not mapping -%}
+          {%- set policies_data = ethernet_adapter_policies_all_result.api_response -%}
+        {%- elif ethernet_adapter_policies_all_result.api_response.Results is defined -%}
+          {%- set policies_data = ethernet_adapter_policies_all_result.api_response.Results -%}
+        {%- else -%}
+          {%- set policies_data = [ethernet_adapter_policies_all_result.api_response] -%}
+        {%- endif -%}
+        {%- for policy in policies_data -%}
+          {%- set transformed_policy = {
+            'name': policy.get('Name', ''),
+            'description': policy.get('Description', ''),
+            'moid': policy.get('Moid', ''),
+            'organization': policy.get('Organization', {}).get('Name', 'default'),
+            'organization_moid': policy.get('Organization', {}).get('Moid', ''),
+            'tags': policy.get('Tags', []),
+            'others': {
+              'advanced_filter': policy.get('AdvancedFilter', 'false'),
+              'arfs_settings': {
+                'enabled': policy.get('ArfsSettings', {}).get('Enabled', 'false')
+              },
+              'completion_queue_settings': {
+                'count': policy.get('CompletionQueueSettings', {}).get('Count', 9),
+                'ring_size': policy.get('CompletionQueueSettings', {}).get('RingSize', 1)
+              },
+              'geneve_enabled': policy.get('GeneveEnabled', 'false'),
+              'interrupt_scaling': policy.get('InterruptScaling', 'false'),
+              'interrupt_settings': {
+                'count': policy.get('InterruptSettings', {}).get('Count', 11),
+                'mode': policy.get('InterruptSettings', {}).get('Mode', 'MSIx'),
+                'coalescing_time': policy.get('InterruptSettings', {}).get('CoalescingTime', 125),
+                'coalescing_type': policy.get('InterruptSettings', {}).get('CoalescingType', 'MIN')
+              },
+              'nvgre_settings': {
+                'enabled': policy.get('NvgreSettings', {}).get('Enabled', 'false')
+              },
+              'roce_settings': {
+                'enabled': policy.get('RoceSettings', {}).get('Enabled', 'false')
+              },
+              'rss_hash_settings': {
+                'ipv4_hash': policy.get('RssHashSettings', {}).get('Ipv4Hash', 'true'),
+                'ipv6_hash': policy.get('RssHashSettings', {}).get('Ipv6Hash', 'true'),
+                'tcp_ipv4_hash': policy.get('RssHashSettings', {}).get('TcpIpv4Hash', 'true'),
+                'tcp_ipv6_hash': policy.get('RssHashSettings', {}).get('TcpIpv6Hash', 'true')
+              },
+              'rss_settings': policy.get('RssSettings', 'true'),
+              'rx_queue_settings': {
+                'count': policy.get('RxQueueSettings', {}).get('Count', 8),
+                'ring_size': policy.get('RxQueueSettings', {}).get('RingSize', 4096)
+              },
+              'tcp_offload_settings': {
+                'tx_checksum': policy.get('TcpOffloadSettings', {}).get('TxChecksum', 'true'),
+                'rx_checksum': policy.get('TcpOffloadSettings', {}).get('RxChecksum', 'true'),
+                'large_send': policy.get('TcpOffloadSettings', {}).get('LargeSend', 'true'),
+                'large_receive': policy.get('TcpOffloadSettings', {}).get('LargeReceive', 'true')
+              },
+              'tx_queue_settings': {
+                'count': policy.get('TxQueueSettings', {}).get('Count', 1),
+                'ring_size': policy.get('TxQueueSettings', {}).get('RingSize', 4096)
+              },
+              'uplink_failback_timeout': policy.get('UplinkFailbackTimeout', 5),
+              'vxlan_settings': {
+                'enabled': policy.get('VxlanSettings', {}).get('Enabled', 'false')
+              }
+            }
+          } -%}
+          {%- set _ = policies_list.append(transformed_policy) -%}
+        {%- endfor -%}
+      {%- endif -%}
+      {{ policies_list }}
+  when: policy_operation == "fetch" and ethernet_adapter_policies_all_result.api_response is defined
+
+

@@ -1,0 +1,97 @@
+---
+# Deploy BIOS Policy from merged configuration
+- name: Deploy BIOS Policy
+  vars:
+    # Parse JSON configuration from 'others' field
+    bios_config: >-
+      {%- if bios_policy.others is defined -%}
+        {%- if bios_policy.others is string -%}
+          {{ bios_policy.others | from_json }}
+        {%- else -%}
+          {{ bios_policy.others }}
+        {%- endif -%}
+      {%- else -%}
+        {}
+      {%- endif -%}
+
+  cisco.intersight.intersight_bios_policy:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    organization: "{{ bios_policy.organization | default('default') }}"
+    name: "{{ bios_policy.name }}"
+    description: "{{ bios_policy.description | default('BIOS policy created with Ansible') }}"
+    cdn_enable: "{{ bios_config.cdn_enable | default('enabled') }}"
+    processor_c6report: "{{ bios_config.processor_c6report | default('enabled') }}"
+    work_load_config: "{{ bios_config.work_load_config | default('Balanced') }}"
+    cpu_power_management: "{{ bios_config.cpu_power_management | default('energy-efficient') }}"
+    enhanced_intel_speed_step_tech: "{{ bios_config.enhanced_intel_speed_step_tech | default('enabled') }}"
+    hardware_prefetch: "{{ bios_config.hardware_prefetch | default('enabled') }}"
+    energy_efficient_turbo: "{{ bios_config.energy_efficient_turbo | default('enabled') }}"
+    cpu_performance: "{{ bios_config.cpu_performance | default('hpc') }}"
+    package_cstate_limit: "{{ bios_config.package_cstate_limit | default('C0 C1 State') }}"
+    processor_c1e: "{{ bios_config.processor_c1e | default('disabled') }}"
+    intel_speed_select: "{{ bios_config.intel_speed_select | default('platform-default') }}"
+    intel_turbo_boost_tech: "{{ bios_config.intel_turbo_boost_tech | default('platform-default') }}"
+    intel_dynamic_speed_select: "{{ bios_config.intel_dynamic_speed_select | default('platform-default') }}"
+    intel_hyper_threading_tech: "{{ bios_config.intel_hyper_threading_tech | default('enabled') }}"
+    intel_virtualization_technology: "{{ bios_config.intel_virtualization_technology | default('enabled') }}"
+    state: "{{ state | default('present') }}"
+  register: bios_policy_create_result
+  loop: "{{ intersight_server_policy_config.biospolicy | default([]) }}"
+  loop_control:
+    loop_var: bios_policy
+  when: policy_operation == "deploy" and intersight_server_policy_config.biospolicy is defined
+
+# Fetch all BIOS Policies
+- name: Fetch all BIOS Policies
+  cisco.intersight.intersight_bios_policy_info:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+  register: bios_policies_all_result
+  when: policy_operation == "fetch"
+
+- name: Transform BIOS Policies Data
+  set_fact:
+    transformed_bios_policies: |
+      {%- set policies_list = [] -%}
+      {%- if bios_policies_all_result.api_response is defined -%}
+        {%- if bios_policies_all_result.api_response is iterable and bios_policies_all_result.api_response is not string and bios_policies_all_result.api_response is not mapping -%}
+          {%- set policies_data = bios_policies_all_result.api_response -%}
+        {%- elif bios_policies_all_result.api_response.Results is defined -%}
+          {%- set policies_data = bios_policies_all_result.api_response.Results -%}
+        {%- else -%}
+          {%- set policies_data = [bios_policies_all_result.api_response] -%}
+        {%- endif -%}
+        {%- for policy in policies_data -%}
+          {%- set transformed_policy = {
+            'name': policy.get('Name', ''),
+            'description': policy.get('Description', ''),
+            'moid': policy.get('Moid', ''),
+            'organization': policy.get('Organization', {}).get('Name', 'default'),
+            'organization_moid': policy.get('Organization', {}).get('Moid', ''),
+            'tags': policy.get('Tags', []),
+            'others': {
+              'cdn_enable': policy.get('CdnEnable', 'enabled'),
+              'processor_c6report': policy.get('ProcessorC6Report', 'enabled'),
+              'work_load_config': policy.get('WorkLoadConfig', 'Balanced'),
+              'cpu_power_management': policy.get('CpuPowerManagement', 'energy-efficient'),
+              'enhanced_intel_speed_step_tech': policy.get('EnhancedIntelSpeedStepTech', 'enabled'),
+              'hardware_prefetch': policy.get('HardwarePrefetch', 'enabled'),
+              'energy_efficient_turbo': policy.get('EnergyEfficientTurbo', 'enabled'),
+              'cpu_performance': policy.get('CpuPerformance', 'hpc'),
+              'package_cstate_limit': policy.get('PackageCstateLimit', 'C0 C1 State'),
+              'processor_c1e': policy.get('ProcessorC1E', 'disabled'),
+              'intel_speed_select': policy.get('IntelSpeedSelect', 'platform-default'),
+              'intel_turbo_boost_tech': policy.get('IntelTurboBoostTech', 'platform-default'),
+              'intel_dynamic_speed_select': policy.get('IntelDynamicSpeedSelect', 'platform-default'),
+              'intel_hyper_threading_tech': policy.get('IntelHyperThreadingTech', 'enabled'),
+              'intel_virtualization_technology': policy.get('IntelVirtualizationTechnology', 'enabled')
+            }
+          } -%}
+          {%- set _ = policies_list.append(transformed_policy) -%}
+        {%- endfor -%}
+      {%- endif -%}
+      {{ policies_list }}
+  when: policy_operation == "fetch" and bios_policies_all_result.api_response is defined

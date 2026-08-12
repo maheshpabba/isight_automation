@@ -1,0 +1,432 @@
+{
+    "api_key_id": "",
+    "api_private_key": "./Intersight-SecretKey.txt",
+    "endpoint": "https://intersight.com",
+    "api_uri": "https://intersight.com/api/v1",
+    "validate_certs": false,
+    "proxy": {
+        "http_proxy": "",
+        "https_proxy": "",
+        "no_proxy": ""
+    },
+    "fetch_organizations": true,
+    "fetch_domains": true,
+    "fetch_compute_resources": true,
+    "fetch_graphics_cards": true,
+    "fetch_pools": true,
+    "deploy_pools": false,
+    "fetch_server_policies": true,
+    "deploy_server_policies": false,
+    "fetch_templates": true,
+    "deploy_templates": false,
+    "fetch_profiles": true,
+    "deploy_profiles": false,
+    "assign": false,
+    "deploy": false,
+    "inventory_output_path": "./inventory",
+    "intersight_pools": {
+        "ip_pool": [
+            {
+                "name": "Auto-IPPool",
+                "description": "Auto IP Pool",
+                "organization": "default",
+                "others": {
+                    "ipv4_config": {
+                        "gateway": "192.168.1.1",
+                        "netmask": "255.255.255.0",
+                        "primary_dns": "8.8.8.8",
+                        "secondary_dns": ""
+                    },
+                    "ipv4_blocks": [
+                        { "from": "192.168.1.100", "size": 50 }
+                    ]
+                }
+            },
+            {
+                "name": "Auto-IPPool-IBP",
+                "description": "Auto IP Pool In-Band",
+                "organization": "default",
+                "others": {
+                    "ipv4_config": {
+                        "gateway": "10.0.0.1",
+                        "netmask": "255.255.255.0",
+                        "primary_dns": "8.8.8.8",
+                        "secondary_dns": ""
+                    },
+                    "ipv4_blocks": [
+                        { "from": "10.0.0.100", "size": 50 }
+                    ]
+                }
+            }
+        ],
+        "mac_pool": [
+            {
+                "name": "Auto-MACPool-A",
+                "description": "Auto MAC Pool Fabric A",
+                "organization": "default",
+                "others": {
+                    "mac_blocks": [
+                        { "from": "00:25:B5:A0:00:00", "size": 256 }
+                    ]
+                }
+            },
+            {
+                "name": "Auto-MACPool-B",
+                "description": "Auto MAC Pool Fabric B",
+                "organization": "default",
+                "others": {
+                    "mac_blocks": [
+                        { "from": "00:25:B5:B0:00:00", "size": 256 }
+                    ]
+                }
+            }
+        ],
+        "uuid_pool": [
+            {
+                "name": "Auto-UUIDPool",
+                "description": "Auto UUID Pool",
+                "organization": "default",
+                "others": {
+                    "prefix": "000025B5-0000-0000",
+                    "uuid_blocks": [
+                        { "from": "000025B5-0000-0000-0000-000000000000", "size": 256 }
+                    ]
+                }
+            }
+        ]
+    },
+    "intersight_server_policies": {
+        "Imcaccesspolicy": [
+            {
+                "name": "Auto-IMCAccessPolicy",
+                "description": "Auto imc access policy",
+                "organization": "default",
+                "inband_vlan": "111",
+                "inband_ippool": "Auto-IPPool-IBP",
+                "others": {
+                    "access_type": {
+                        "enable_ip_v4": true,
+                        "enable_ip_v6": false
+                    },
+                    "access_configuration_type": {
+                        "configure_inband": true,
+                        "configure_out_of_band": true
+                    }
+                }
+            }
+        ],
+        "Kvmpolicy": [
+            {
+                "name": "Auto-KVMPolicy",
+                "description": "Auto kvm policy",
+                "organization": "default",
+                "others": {
+                    "enabled": true,
+                    "enable_video_encryption": true,
+                    "enable_local_server_video": true,
+                    "remote_port": 2068,
+                    "maximum_sessions": 3,
+                    "tunneled_kvm_enabled": true
+                }
+            }
+        ],
+        "Localuserpolicy": [
+            {
+                "name": "Auto-LocalUserPolicy",
+                "description": "Auto local user policy",
+                "organization": "default",
+                "others": {
+                    "password_properties": {
+                        "password_history": 5,
+                        "enable_password_expiry": false,
+                        "password_expiry_duration": 90,
+                        "enforce_strong_password": false,
+                        "force_send_password": false
+                    },
+                    "local_users": [
+                        {
+                            "username": "aipodadmin",
+                            "password": "Cisco.123"
+                        }
+                    ]
+                }
+            }
+        ],
+        "Biospolicy": [
+            {
+                "name": "Auto-BIOSPolicy",
+                "description": "Auto bios policy",
+                "organization": "default",
+                "others": {
+                    "cdn_enable": "enabled",
+                    "processor_c6report": "enabled",
+                    "work_load_config": "Balanced",
+                    "cpu_power_management": "energy-efficient",
+                    "enhanced_intel_speed_step_tech": "enabled",
+                    "hardware_prefetch": "enabled",
+                    "energy_efficient_turbo": "enabled",
+                    "cpu_performance": "hpc",
+                    "package_cstate_limit": "C0 C1 State",
+                    "processor_c1e": "disabled",
+                    "intel_speed_select": "platform-default",
+                    "intel_turbo_boost_tech": "platform-default",
+                    "intel_dynamic_speed_select": "platform-default",
+                    "intel_hyper_threading_tech": "enabled",
+                    "intel_virtualization_technology": "enabled"
+                }
+            }
+        ],
+        "Bootpolicy": [
+            {
+                "name": "Auto-BootPolicy",
+                "description": "Auto boot policy",
+                "organization": "default",
+                "others": {
+                    "boot_devices": [
+                        {
+                            "class_id": "boot.LocalDisk",
+                            "object_type": "boot.LocalDisk",
+                            "name": "MStorBootVd",
+                            "slot": "MSTOR-RAID",
+                            "enabled": true
+                        },
+                        {
+                            "class_id": "boot.VirtualMedia",
+                            "object_type": "boot.VirtualMedia",
+                            "name": "KVM-Mapped-ISO",
+                            "subtype": "kvm-mapped-dvd",
+                            "enabled": true
+                        },
+                        {
+                            "class_id": "boot.VirtualMedia",
+                            "object_type": "boot.VirtualMedia",
+                            "name": "CIMC-Mapped-ISO",
+                            "subtype": "cimc-mapped-dvd",
+                            "enabled": true
+                        }
+                    ]
+                }
+            }
+        ],
+        "Powerpolicy": [
+            {
+                "name": "Auto-PowerPolicy",
+                "description": "Auto power policy",
+                "organization": "default",
+                "others": {
+                    "power_profiling": "Enabled",
+                    "power_priority": "Low",
+                    "power_restore_state": "AlwaysOff",
+                    "redundancy_mode": "N+1",
+                    "processor_package_power_limit": "Default",
+                    "dynamic_rebalancing": "Enabled",
+                    "extended_power_capacity": "Enabled",
+                    "power_save_mode": "Enabled"
+                }
+            }
+        ],
+        "Thermalpolicy": [
+            {
+                "name": "Auto-ThermalPolicy",
+                "description": "Auto thermal policy",
+                "organization": "default",
+                "others": {
+                    "fan_control_mode": "Balanced"
+                }
+            }
+        ],
+        "Ethernetadapterpolicy": [
+            {
+                "name": "Auto-EthernetAdapterPolicy",
+                "description": "Auto ethernet adapter policy",
+                "organization": "default",
+                "others": {
+                    "advanced_filter": false,
+                    "arfs_settings": { "enabled": false },
+                    "completion_queue_settings": { "count": 9, "ring_size": 1 },
+                    "geneve_enabled": false,
+                    "interrupt_scaling": false,
+                    "interrupt_settings": { "count": 11, "mode": "MSIx", "coalescing_time": 125, "coalescing_type": "MIN" },
+                    "nvgre_settings": { "enabled": false },
+                    "roce_settings": { "enabled": false },
+                    "rss_hash_settings": {
+                        "class_id": "vnic.RssHashSettings",
+                        "ipv4_hash": true,
+                        "ipv6_ext_hash": false,
+                        "ipv6_hash": true,
+                        "object_type": "vnic.RssHashSettings",
+                        "tcp_ipv4_hash": true,
+                        "tcp_ipv6_ext_hash": false,
+                        "tcp_ipv6_hash": true,
+                        "udp_ipv4_hash": false,
+                        "udp_ipv6_hash": false
+                    },
+                    "rss_settings": true,
+                    "rx_queue_settings": { "count": 8, "ring_size": 4096 },
+                    "tcp_offload_settings": { "tx_checksum": true, "rx_checksum": true, "large_send": true, "large_receive": true },
+                    "tx_queue_settings": { "count": 1, "ring_size": 4096 },
+                    "uplink_failback_timeout": 5,
+                    "vxlan_settings": { "enabled": false }
+                }
+            }
+        ],
+        "Ethernetnetworkcontrolpolicy": [
+            {
+                "name": "Auto-EthernetNetworkControlPolicy",
+                "description": "Auto ethernet network control policy",
+                "organization": "default",
+                "others": {
+                    "cdp_enabled": true,
+                    "mac_registration_mode": "nativeVlanOnly",
+                    "forge_mac": "allow",
+                    "uplink_fail_action": "linkDown",
+                    "lldp_settings": { "receive_enabled": true, "transmit_enabled": true },
+                    "network_policy": null
+                }
+            }
+        ],
+        "Ethernetqospolicy": [
+            {
+                "name": "Auto-EthernetQoSPolicy",
+                "description": "Auto ethernet qos policy",
+                "organization": "default",
+                "others": {
+                    "priority": "Best Effort",
+                    "burst": 1024,
+                    "mtu": 1500,
+                    "trust_host_cos": true
+                }
+            }
+        ],
+        "Ethernetnetworkgrouppolicy": [
+            {
+                "name": "Auto-EthernetNetworkGroupPolicy-mgmt",
+                "description": "Auto ethernet network group policy - mgmt",
+                "organization": "default",
+                "others": { "vlan_settings": { "native_vlan": 1, "allowed_vlans": "1,100" } }
+            },
+            {
+                "name": "Auto-EthernetNetworkGroupPolicy-app",
+                "description": "Auto ethernet network group policy - app",
+                "organization": "default",
+                "others": { "vlan_settings": { "native_vlan": 1, "allowed_vlans": "1,200" } }
+            }
+        ],
+        "Ethernetnetworkpolicy": [
+            {
+                "name": "Auto-EthernetNetworkPolicy",
+                "description": "Auto ethernet network policy",
+                "organization": "default",
+                "others": {
+                    "vlan_settings": { "default_vlan": 1, "mode": "TRUNK", "allowed_vlans": "1,100,200" },
+                    "target_platform": "FIAttached"
+                }
+            }
+        ],
+        "Lanconnectivitypolicy": [
+            {
+                "name": "Auto-LANConnectivityPolicy",
+                "description": "Auto lan connectivity policy",
+                "organization": "default",
+                "others": {
+                    "iqn_allocation_type": "None",
+                    "placement_mode": "custom",
+                    "target_platform": "FIAttached",
+                    "azure_qos_enabled": true,
+                    "eth_ifs": []
+                }
+            }
+        ],
+        "Vnic": [
+            {
+                "name": "management",
+                "description": "Auto vnic - Fabric A",
+                "organization": "default",
+                "ethernet_network_group_policy": "Auto-EthernetNetworkGroupPolicy-mgmt",
+                "ethernet_network_control_policy": "Auto-EthernetNetworkControlPolicy",
+                "ethernet_qos_policy": "Auto-EthernetQoSPolicy",
+                "ethernet_adapter_policy": "Auto-EthernetAdapterPolicy",
+                "ethernet_network_policy": "Auto-EthernetNetworkPolicy",
+                "mac_pool": "Auto-MACPool-A",
+                "lan_connectivity_policy": "Auto-LANConnectivityPolicy",
+                "failover_enabled": true,
+                "others": {
+                    "cdn": "management",
+                    "order": 0,
+                    "placement": { "auto_pci_link": true, "auto_slot_id": true, "switch_id": "A" },
+                    "pin_group_name": ""
+                }
+            },
+            {
+                "name": "app",
+                "description": "Auto vnic - Fabric B",
+                "organization": "default",
+                "ethernet_network_group_policy": "Auto-EthernetNetworkGroupPolicy-app",
+                "ethernet_network_control_policy": "Auto-EthernetNetworkControlPolicy",
+                "ethernet_qos_policy": "Auto-EthernetQoSPolicy",
+                "ethernet_adapter_policy": "Auto-EthernetAdapterPolicy",
+                "ethernet_network_policy": "Auto-EthernetNetworkPolicy",
+                "mac_pool": "Auto-MACPool-B",
+                "lan_connectivity_policy": "Auto-LANConnectivityPolicy",
+                "failover_enabled": true,
+                "others": {
+                    "cdn": "app",
+                    "order": 1,
+                    "placement": { "auto_pci_link": true, "auto_slot_id": true, "switch_id": "B" },
+                    "pin_group_name": ""
+                }
+            }
+        ],
+        "Storagepolicy": [
+            {
+                "name": "Auto-StoragePolicy",
+                "description": "Auto storage policy",
+                "organization": "default",
+                "others": {
+                    "default_drive_mode": "Jbod",
+                    "unused_disks_state": "NoChange",
+                    "use_jbod_for_vd_creation": false,
+                    "global_hot_spares": "",
+                    "secure_jbods": "",
+                    "m2_virtual_drive": { "enable": true, "controller_slot": "MSTOR-RAID-1" },
+                    "raid0_drive": { "enable": false },
+                    "virtual_drive_policy": { "drive_cache": "Default", "read_policy": "Default", "strip_size": 64, "access_policy": "Default" }
+                }
+            }
+        ]
+    },
+    "intersight_templates": {
+        "ServerTemplate": [
+            {
+                "name": "Auto-ServerTemplate",
+                "description": "Auto Server template",
+                "organization": "default",
+                "power_policy": "Auto-PowerPolicy",
+                "thermal_policy": "Auto-ThermalPolicy",
+                "local_user_policy": "Auto-LocalUserPolicy",
+                "imc_access_policy": "Auto-IMCAccessPolicy",
+                "kvm_policy": "Auto-KVMPolicy",
+                "bios_policy": "Auto-BIOSPolicy",
+                "boot_policy": "Auto-BootPolicy",
+                "lan_connectivity_policy": "Auto-LANConnectivityPolicy",
+                "storage_policy": "Auto-StoragePolicy"
+            }
+        ]
+    },
+    "intersight_profiles": {
+        "ServerProfile": [
+            {
+                "name": "Auto-ServerProfile",
+                "description": "Auto Server profile",
+                "organization": "default",
+                "server_template": "Auto-ServerTemplate"
+            }
+        ]
+    },
+    "node_profile_mapping": {
+        "node1": {
+            "profile": "Auto-ServerProfile",
+            "server": ""
+        }
+    }
+}

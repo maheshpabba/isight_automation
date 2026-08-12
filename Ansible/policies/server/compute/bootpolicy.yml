@@ -1,0 +1,101 @@
+---
+# Deploy Boot Order Policy from merged configuration
+- name: Deploy Boot Order Policy
+  vars:
+    # Parse JSON configuration from 'others' field
+    boot_config: >-
+      {%- if boot_policy.others is defined -%}
+        {%- if boot_policy.others is string -%}
+          {{ boot_policy.others | from_json }}
+        {%- else -%}
+          {{ boot_policy.others }}
+        {%- endif -%}
+      {%- else -%}
+        {}
+      {%- endif -%}
+
+  cisco.intersight.intersight_boot_order_policy:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    organization: "{{ boot_policy.organization | default('default') }}"
+    name: "{{ boot_policy.name }}"
+    description: "{{ boot_policy.description | default('Boot Order policy created with Ansible') }}"
+    boot_devices: >-
+      {%- set devices_list = [] -%}
+      {%- for device in (boot_config.boot_devices | default([])) -%}
+        {%- set device_type_map = {
+          'boot.LocalDisk': 'Local Disk',
+          'boot.VirtualMedia': 'Virtual Media',
+          'boot.Pxe': 'PXE',
+          'boot.San': 'SAN',
+          'boot.Iscsi': 'iSCSI',
+          'boot.Nvme': 'NVMe',
+          'boot.Usb': 'USB',
+          'boot.SdCard': 'SD Card',
+          'boot.UefiShell': 'UEFI Shell',
+          'boot.LocalCdd': 'Local CDD',
+          'boot.PchStorage': 'PCH Storage'
+        } -%}
+        {%- set transformed_device = {
+          'device_name': device.get('name', ''),
+          'device_type': device_type_map.get(device.get('object_type', ''), device.get('object_type', '')),
+          'enabled': device.get('enabled', true)
+        } -%}
+        {%- if device.get('slot') and device.get('object_type') == 'boot.LocalDisk' -%}
+          {%- set _ = transformed_device.update({'controller_slot': device.get('slot')}) -%}
+        {%- endif -%}
+        {%- if device.get('subtype') and device.get('object_type') == 'boot.VirtualMedia' -%}
+          {%- set _ = transformed_device.update({'virtual_media_subtype': device.get('subtype')}) -%}
+        {%- endif -%}
+        {%- set _ = devices_list.append(transformed_device) -%}
+      {%- endfor -%}
+      {{ devices_list }}
+    state: "{{ state | default('present') }}"
+  register: boot_policy_create_result
+  loop: "{{ intersight_server_policy_config.bootpolicy | default([]) }}"
+  loop_control:
+    loop_var: boot_policy
+  when: policy_operation == "deploy" and intersight_server_policy_config.bootpolicy is defined
+
+# Fetch all Boot Order Policies
+- name: Fetch all Boot Order Policies
+  cisco.intersight.intersight_boot_order_policy_info:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+  register: boot_policies_all_result
+  when: policy_operation == "fetch"
+
+- name: Transform Boot Policies Data
+  set_fact:
+    transformed_boot_policies: |
+      {%- set policies_list = [] -%}
+      {%- if boot_policies_all_result.api_response is defined -%}
+        {%- if boot_policies_all_result.api_response is iterable and boot_policies_all_result.api_response is not string and boot_policies_all_result.api_response is not mapping -%}
+          {%- set policies_data = boot_policies_all_result.api_response -%}
+        {%- elif boot_policies_all_result.api_response.Results is defined -%}
+          {%- set policies_data = boot_policies_all_result.api_response.Results -%}
+        {%- else -%}
+          {%- set policies_data = [boot_policies_all_result.api_response] -%}
+        {%- endif -%}
+        {%- for policy in policies_data -%}
+          {%- set transformed_policy = {
+            'name': policy.get('Name', ''),
+            'description': policy.get('Description', ''),
+            'moid': policy.get('Moid', ''),
+            'organization': policy.get('Organization', {}).get('Name', 'default'),
+            'organization_moid': policy.get('Organization', {}).get('Moid', ''),
+            'tags': policy.get('Tags', []),
+            'others': {
+              'configured_boot_mode': policy.get('ConfiguredBootMode', 'Legacy'),
+              'enforce_uefi_secure_boot': policy.get('EnforceUefiSecureBoot', 'false'),
+              'enable_boot_options_config': policy.get('EnableBootOptionsConfig', 'false'),
+              'boot_devices': policy.get('BootDevices', [])
+            }
+          } -%}
+          {%- set _ = policies_list.append(transformed_policy) -%}
+        {%- endfor -%}
+      {%- endif -%}
+      {{ policies_list }}
+  when: policy_operation == "fetch" and boot_policies_all_result.api_response is defined

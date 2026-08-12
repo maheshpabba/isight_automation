@@ -1,0 +1,87 @@
+---
+# Deploy Ethernet Network Group Policy from merged configuration
+- name: "Deploy Ethernet Network Group Policy: {{ ethernet_group_policy.name }}"
+  vars:
+    # Parse JSON configuration from 'others' field
+    group_config: >-
+      {%- if ethernet_group_policy.others is defined -%}
+        {%- if ethernet_group_policy.others is string -%}
+          {{ ethernet_group_policy.others | from_json }}
+        {%- else -%}
+          {{ ethernet_group_policy.others }}
+        {%- endif -%}
+      {%- else -%}
+        {}
+      {%- endif -%}
+
+  cisco.intersight.intersight_ethernet_network_group_policy:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    organization: "{{ ethernet_group_policy.organization | default('default') }}"
+    name: "{{ ethernet_group_policy.name }}"
+    description: "{{ ethernet_group_policy.description | default('Ethernet Network Group policy created with Ansible') }}"
+    # QinQ settings
+    qinq_enabled: "{{ group_config.get('qinq_enabled', false) }}"
+    qinq_vlan: "{{ group_config.get('qinq_vlan', omit) if group_config.get('qinq_enabled', false) else omit }}"
+    # VLAN settings
+    allowed_vlans: "{{ group_config.get('vlan_settings', {}).get('allowed_vlans', group_config.get('allowed_vlans', '1')) }}"
+    native_vlan: "{{ group_config.get('vlan_settings', {}).get('native_vlan', group_config.get('native_vlan', omit)) if group_config.get('vlan_settings', {}).get('native_vlan', group_config.get('native_vlan')) else omit }}"
+    state: "{{ state | default('present') }}"
+  register: ethernet_group_policy_create_result
+  loop: "{{ intersight_server_policy_config.ethernetnetworkgrouppolicy | default([]) }}"
+  loop_control:
+    loop_var: ethernet_group_policy
+  when: policy_operation == "deploy" and intersight_server_policy_config.ethernetnetworkgrouppolicy is defined
+
+# Fetch all Ethernet Network Group Policies
+- name: Fetch all Ethernet Network Group Policies
+  cisco.intersight.intersight_ethernet_network_group_policy_info:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+  register: ethernet_network_group_policies_all_result
+  when: policy_operation == "fetch"
+
+- name: debug Ethernet Network Group Policies
+  debug:
+    var: ethernet_network_group_policies_all_result
+  when: policy_operation == "fetch"
+
+- name: Transform Ethernet Network Group Policies Data
+  set_fact:
+    transformed_ethernet_network_group_policies: |
+      {%- set policies_list = [] -%}
+      {%- if ethernet_network_group_policies_all_result.api_response is defined -%}
+        {%- if ethernet_network_group_policies_all_result.api_response is iterable and ethernet_network_group_policies_all_result.api_response is not string and ethernet_network_group_policies_all_result.api_response is not mapping -%}
+          {%- set policies_data = ethernet_network_group_policies_all_result.api_response -%}
+        {%- elif ethernet_network_group_policies_all_result.api_response.Results is defined -%}
+          {%- set policies_data = ethernet_network_group_policies_all_result.api_response.Results -%}
+        {%- else -%}
+          {%- set policies_data = [ethernet_network_group_policies_all_result.api_response] -%}
+        {%- endif -%}
+        {%- for policy in policies_data -%}
+          {%- set transformed_policy = {
+            'name': policy.get('Name', ''),
+            'description': policy.get('Description', ''),
+            'moid': policy.get('Moid', ''),
+            'organization': policy.get('Organization', {}).get('Name', 'default'),
+            'organization_moid': policy.get('Organization', {}).get('Moid', ''),
+            'tags': policy.get('Tags', []),
+            'others': {
+              'qinq_enabled': policy.get('QinqEnabled', false),
+              'qinq_vlan': policy.get('QinqVlan', 0),
+              'allowed_vlans': policy.get('AllowedVlans', '1'),
+              'native_vlan': policy.get('NativeVlan', 0),
+              'vlan_settings': {
+                'allowed_vlans': policy.get('AllowedVlans', '1'),
+                'native_vlan': policy.get('NativeVlan', 0)
+              }
+            }
+          } -%}
+          {%- set _ = policies_list.append(transformed_policy) -%}
+        {%- endfor -%}
+      {%- endif -%}
+      {{ policies_list }}
+    
+  when: policy_operation == "fetch" and ethernet_network_group_policies_all_result.api_response is defined

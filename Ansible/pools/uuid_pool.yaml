@@ -1,0 +1,72 @@
+- name: Create Intersight UUID Pool
+  cisco.intersight.intersight_uuid_pool:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    organization: "{{ pool_item.organization | default('default') }}"
+    name: "{{ pool_item.name }}"
+    description: "{{ pool_item.description }}"
+    prefix: >-
+      {%- set others_data = (pool_item.others | from_json if pool_item.others is string else pool_item.others) -%}
+      {%- if others_data.prefix is defined -%}
+        {{ others_data.prefix }}
+      {%- elif others_data.uuid_blocks is defined and others_data.uuid_blocks | length > 0 -%}
+        {%- set first_uuid = others_data.uuid_blocks[0].from -%}
+        {%- set uuid_parts = first_uuid.split('-') -%}
+        {{ uuid_parts[0] }}-{{ uuid_parts[1] }}-{{ uuid_parts[2] }}
+      {%- else -%}
+        00000000-0000-0000
+      {%- endif -%}
+    uuid_suffix_blocks: >-
+      {%- set uuid_blocks_list = [] -%}
+      {%- set others_data = (pool_item.others | from_json if pool_item.others is string else pool_item.others) -%}
+      {%- for uuid_block in (others_data.uuid_suffix_blocks | default(others_data.uuid_blocks | default([]))) -%}
+        {%- set from_uuid = uuid_block.from -%}
+        {%- set to_uuid = uuid_block.to | default(uuid_block.from) -%}
+        {%- set from_parts = from_uuid.split('-') -%}
+        {%- set to_parts = to_uuid.split('-') -%}
+        {%- set from_suffix = from_parts[3] + '-' + from_parts[4] -%}
+        {%- set to_suffix = to_parts[3] + '-' + to_parts[4] -%}
+        {%- set block = {
+              'from': from_suffix,
+              'to': to_suffix,
+              'size': uuid_block.size
+            } -%}
+        {%- set _ = uuid_blocks_list.append(block) -%}
+      {%- endfor -%}
+      {{ uuid_blocks_list }}
+  register: uuid_pool_create_result
+  loop: "{{ intersight_pool_config.uuid_pool | default([]) }}"
+  loop_control:
+    loop_var: pool_item
+  when: pool_operation == "deploy" and intersight_pool_config.uuid_pool is defined and intersight_pool_config.uuid_pool | length > 0
+
+- name: Fetch all UUID Pools
+  cisco.intersight.intersight_uuid_pool_info:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+  register: uuid_pools_all_result
+  when: pool_operation == "fetch"
+
+- name: Transform UUID Pools
+  set_fact:
+    transformed_uuid_pools: >-
+      {%- set pools_list = [] -%}
+      {%- if uuid_pools_all_result.api_response is defined and uuid_pools_all_result.api_response | type_debug == 'list' -%}
+        {%- for pool in uuid_pools_all_result.api_response -%}
+          {%- set transformed_pool = {
+            'name': pool.get('Name', ''),
+            'description': pool.get('Description', ''),
+            'organization': pool.get('Organization', {}).get('Moid', ''),
+            'organization_name': pool.get('Organization', {}).get('Name', 'default'),
+            'moid': pool.get('Moid', ''),
+            'others': {
+              'uuid_blocks': pool.get('UuidSuffixBlocks', [])
+            }
+          } -%}
+          {%- set _ = pools_list.append(transformed_pool) -%}
+        {%- endfor -%}
+      {%- endif -%}
+      {{ pools_list }}
+  when: uuid_pools_all_result is defined and uuid_pools_all_result.api_response is defined

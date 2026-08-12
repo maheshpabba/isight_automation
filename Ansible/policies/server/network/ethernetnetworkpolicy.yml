@@ -1,0 +1,91 @@
+---
+# Deploy Ethernet Network Policy from merged configuration
+- name: "Deploy Ethernet Network Policy: {{ ethernet_network_policy.name }}"
+  vars:
+    # Parse JSON configuration from 'others' field
+    network_config: >-
+      {%- if ethernet_network_policy.others is defined -%}
+        {%- if ethernet_network_policy.others is string -%}
+          {{ ethernet_network_policy.others | from_json }}
+        {%- else -%}
+          {{ ethernet_network_policy.others }}
+        {%- endif -%}
+      {%- else -%}
+        {}
+      {%- endif -%}
+
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default('https://intersight.com/api/v1') }}"
+    resource_path: /vnic/EthNetworkPolicies
+    query_params:
+      "$filter": "Name eq '{{ ethernet_network_policy.name }}'"
+    api_body:
+      Name: "{{ ethernet_network_policy.name }}"
+      Description: "{{ ethernet_network_policy.description | default('Ethernet Network policy created with Ansible') }}"
+      TargetPlatform: "{{ network_config.get('target_platform', 'FIAttached') }}"
+      VlanSettings:
+        ObjectType: "vnic.VlanSettings"
+        DefaultVlan: "{{ network_config.get('vlan_settings', {}).get('default_vlan', 1) }}"
+        Mode: "{{ network_config.get('vlan_settings', {}).get('mode', 'TRUNK') }}"
+        AllowedVlans: "{{ network_config.get('vlan_settings', {}).get('allowed_vlans', '1') }}"
+    state: "{{ state | default('present') }}"
+  register: ethernet_network_policy_create_result
+  loop: "{{ intersight_server_policy_config.ethernetnetworkpolicy | default([]) }}"
+  loop_control:
+    loop_var: ethernet_network_policy
+  when: policy_operation == "deploy" and intersight_server_policy_config.ethernetnetworkpolicy is defined
+
+# Fetch all Ethernet Network Policies
+- name: Fetch all Ethernet Network Policies
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: /vnic/EthNetworkPolicies
+    query_params:
+      $top: 1000
+    return_list: true
+  register: ethernet_network_policies_all_result
+  when: policy_operation == "fetch"
+
+- name: debug Ethernet Network Policies
+  debug:
+    var: ethernet_network_policies_all_result
+  when: policy_operation == "fetch"
+
+- name: Transform Ethernet Network Policies Data
+  set_fact:
+    transformed_ethernet_network_policies: |
+      {%- set policies_list = [] -%}
+      {%- if ethernet_network_policies_all_result.api_response is defined -%}
+        {%- if ethernet_network_policies_all_result.api_response is iterable and ethernet_network_policies_all_result.api_response is not string and ethernet_network_policies_all_result.api_response is not mapping -%}
+          {%- set policies_data = ethernet_network_policies_all_result.api_response -%}
+        {%- elif ethernet_network_policies_all_result.api_response.Results is defined -%}
+          {%- set policies_data = ethernet_network_policies_all_result.api_response.Results -%}
+        {%- else -%}
+          {%- set policies_data = [ethernet_network_policies_all_result.api_response] -%}
+        {%- endif -%}
+        {%- for policy in policies_data -%}
+          {%- set transformed_policy = {
+            'name': policy.get('Name', ''),
+            'description': policy.get('Description', ''),
+            'moid': policy.get('Moid', ''),
+            'organization': policy.get('Organization', {}).get('Name', 'default'),
+            'organization_moid': policy.get('Organization', {}).get('Moid', ''),
+            'tags': policy.get('Tags', []),
+            'others': {
+              'target_platform': policy.get('TargetPlatform', 'FIAttached'),
+              'vlan_settings': {
+                'default_vlan': policy.get('VlanSettings', {}).get('DefaultVlan', 1),
+                'mode': policy.get('VlanSettings', {}).get('Mode', 'TRUNK'),
+                'allowed_vlans': policy.get('VlanSettings', {}).get('AllowedVlans', '1')
+              }
+            }
+          } -%}
+          {%- set _ = policies_list.append(transformed_policy) -%}
+        {%- endfor -%}
+      {%- endif -%}
+      {{ policies_list }}
+  when: policy_operation == "fetch" and ethernet_network_policies_all_result.api_response is defined

@@ -1,0 +1,65 @@
+---
+# Deploy Thermal Policy from merged configuration
+- name: "Deploy Thermal Policy: {{ thermal_policy.name }}"
+  vars:
+    # Parse JSON configuration from 'others' field if it exists
+    thermal_config: >-
+      {%- if thermal_policy.others is defined -%}
+        {%- if thermal_policy.others is string -%}
+          {{ thermal_policy.others | from_json }}
+        {%- else -%}
+          {{ thermal_policy.others }}
+        {%- endif -%}
+      {%- else -%}
+        {}
+      {%- endif -%}
+    
+    # Extract configuration values with defaults
+    fan_control_mode: "{{ thermal_config.fan_control_mode | default('Balanced') }}"
+
+  cisco.intersight.intersight_thermal_policy:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    organization: "{{ thermal_policy.organization | default('default') }}"
+    name: "{{ thermal_policy.name }}"
+    description: "{{ thermal_policy.description | default('Thermal policy created with Ansible') }}"
+    fan_control_mode: "{{ fan_control_mode }}"
+    state: "{{ state | default('present') }}"
+  register: thermal_policy_create_result
+  loop: "{{ intersight_chassis_policy_config.thermalpolicy | default([]) }}"
+  loop_control:
+    loop_var: thermal_policy
+  when: policy_operation == "deploy" and intersight_chassis_policy_config.thermalpolicy is defined and intersight_chassis_policy_config.thermalpolicy | length > 0
+
+# Fetch all Thermal Policies
+- name: Fetch all Thermal Policies
+  cisco.intersight.intersight_thermal_policy_info:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+  register: thermal_policies_all_result
+  when: policy_operation == "fetch"
+
+# Transform Thermal Policies to standard format
+- name: Transform Thermal Policies
+  set_fact:
+    transformed_thermal_policies: >-
+      {%- set policies_list = [] -%}
+      {%- if thermal_policies_all_result.api_response is defined and thermal_policies_all_result.api_response | type_debug == 'list' -%}
+        {%- for policy in thermal_policies_all_result.api_response -%}
+          {%- set transformed_policy = {
+            'name': policy.get('Name', ''),
+            'description': policy.get('Description', ''),
+            'organization': policy.get('Organization', {}).get('Name', 'default'),
+            'organization_moid': policy.get('Organization', {}).get('Moid', ''),
+            'moid': policy.get('Moid', ''),
+            'others': {
+              'fan_control_mode': policy.get('FanControlMode', 'Balanced')
+            }
+          } -%}
+          {%- set _ = policies_list.append(transformed_policy) -%}
+        {%- endfor -%}
+      {%- endif -%}
+      {{ policies_list }}
+  when: policy_operation == "fetch" and thermal_policies_all_result.api_response is defined

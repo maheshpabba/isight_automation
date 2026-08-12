@@ -1,0 +1,142 @@
+---
+# Deploy LAN Connectivity Policy from merged configuration
+- name: "Deploy LAN Connectivity Policy: {{ lan_connectivity_policy.name }}"
+  vars:
+    # Parse JSON configuration from 'others' field
+    connectivity_config: >-
+      {%- if lan_connectivity_policy.others is defined -%}
+        {%- if lan_connectivity_policy.others is string -%}
+          {{ lan_connectivity_policy.others | from_json }}
+        {%- else -%}
+          {{ lan_connectivity_policy.others }}
+        {%- endif -%}
+      {%- else -%}
+        {}
+      {%- endif -%}
+    
+    # Extract configuration values with defaults
+    target_platform: "{{ connectivity_config.target_platform | default('FIAttached') }}"
+    iqn_allocation_type: "{{ connectivity_config.iqn_allocation_type | default('None') }}"
+    placement_mode: "{{ connectivity_config.placement_mode | default('custom') }}"
+    azure_qos_enabled: "{{ connectivity_config.azure_qos_enabled | default(false) }}"
+
+    # Fetch VNICs from the "vnic" section and transform them for LAN connectivity policy
+    vnics_list: >-
+      {%- set vnic_list = [] -%}
+      {%- if intersight_server_policy_config.vnic is defined -%}
+        {%- for vnic in intersight_server_policy_config.vnic -%}
+          {%- if vnic.lan_connectivity_policy == lan_connectivity_policy.name -%}
+            {%- set vnic_config = {} -%}
+            {%- if vnic.others is defined -%}
+              {%- if vnic.others is string -%}
+                {%- set vnic_config = vnic.others | from_json -%}
+              {%- else -%}
+                {%- set vnic_config = vnic.others -%}
+              {%- endif -%}
+            {%- endif -%}
+            {%- set placement_config = vnic_config.placement | default({}) -%}
+            {%- set auto_slot_id = placement_config.auto_slot_id | default(false) -%}
+            {%- set auto_pci_link = placement_config.auto_pci_link | default(false) -%}
+            {%- set vnic_item = {
+              'name': vnic_config.cdn | default(vnic.name | lower),
+              'order': vnic_config.order | default(0),
+              'switch_id': placement_config.switch_id | default('A'),
+              'connection_type': 'none',
+              'auto_slot_id': auto_slot_id,
+              'auto_pci_link': auto_pci_link
+            } -%}
+            {%- if not auto_slot_id -%}
+              {%- set _ = vnic_item.update({'placement_slot_id': placement_config.slot_id | default('MLOM')}) -%}
+            {%- endif -%}
+            {%- if not auto_pci_link -%}
+              {%- set _ = vnic_item.update({'pci_link': placement_config.pci_link | default(0)}) -%}
+            {%- endif -%}
+            {%- if placement_config.uplink_port is defined -%}
+              {%- set _ = vnic_item.update({'uplink_port': placement_config.uplink_port}) -%}
+            {%- endif -%}
+            {%- if vnic.ethernet_network_policy is defined -%}
+              {%- set _ = vnic_item.update({'eth_network_policy_name': vnic.ethernet_network_policy}) -%}
+            {%- endif -%}
+            {%- if vnic.ethernet_qos_policy is defined -%}
+              {%- set _ = vnic_item.update({'eth_qos_policy_name': vnic.ethernet_qos_policy}) -%}
+            {%- endif -%}
+            {%- if vnic.ethernet_adapter_policy is defined -%}
+              {%- set _ = vnic_item.update({'eth_adapter_policy_name': vnic.ethernet_adapter_policy}) -%}
+            {%- endif -%}
+            {%- if vnic.ethernet_network_control_policy is defined -%}
+              {%- set _ = vnic_item.update({'fabric_eth_network_control_policy_name': vnic.ethernet_network_control_policy}) -%}
+            {%- endif -%}
+            {%- if vnic.ethernet_network_group_policy is defined -%}
+              {%- set _ = vnic_item.update({'fabric_eth_network_group_policy_name': vnic.ethernet_network_group_policy}) -%}
+            {%- endif -%}
+            {%- if vnic.mac_pool is defined -%}
+              {%- set _ = vnic_item.update({'mac_pool_name': vnic.mac_pool}) -%}
+            {%- endif -%}
+            {%- set _ = vnic_list.append(vnic_item) -%}
+          {%- endif -%}
+        {%- endfor -%}
+      {%- endif -%}
+      {{ vnic_list }}
+
+  cisco.intersight.intersight_lan_connectivity_policy:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    organization: "{{ lan_connectivity_policy.organization | default('default') }}"
+    name: "{{ lan_connectivity_policy.name }}"
+    description: "{{ lan_connectivity_policy.description | default('LAN Connectivity policy created with Ansible') }}"
+    target_platform: "{{ target_platform }}"
+    iqn_allocation_type: "{{ iqn_allocation_type }}"
+    placement_mode: "{{ placement_mode }}"
+    azure_qos_enabled: "{{ azure_qos_enabled }}"
+    # Include VNICs fetched and transformed from the "Vnic" section
+    vnics: "{{ vnics_list }}"
+    state: "{{ state | default('present') }}"
+  register: lan_connectivity_policy_result
+  loop: "{{ intersight_server_policy_config.lanconnectivitypolicy | default([]) }}"
+  loop_control:
+    loop_var: lan_connectivity_policy
+  when: policy_operation == "deploy" and intersight_server_policy_config.lanconnectivitypolicy is defined
+
+# Fetch all LAN Connectivity Policies
+- name: Fetch all LAN Connectivity Policies
+  cisco.intersight.intersight_lan_connectivity_policy_info:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+  register: lan_connectivity_policies_all_result
+  when: policy_operation == "fetch"
+
+- name: Transform LAN Connectivity Policies Data
+  set_fact:
+    transformed_lan_connectivity_policies: |
+      {%- set policies_list = [] -%}
+      {%- if lan_connectivity_policies_all_result.api_response is defined -%}
+        {%- if lan_connectivity_policies_all_result.api_response is iterable and lan_connectivity_policies_all_result.api_response is not string and lan_connectivity_policies_all_result.api_response is not mapping -%}
+          {%- set policies_data = lan_connectivity_policies_all_result.api_response -%}
+        {%- elif lan_connectivity_policies_all_result.api_response.Results is defined -%}
+          {%- set policies_data = lan_connectivity_policies_all_result.api_response.Results -%}
+        {%- else -%}
+          {%- set policies_data = [lan_connectivity_policies_all_result.api_response] -%}
+        {%- endif -%}
+        {%- for policy in policies_data -%}
+          {%- set transformed_policy = {
+            'name': policy.get('Name', ''),
+            'description': policy.get('Description', ''),
+            'moid': policy.get('Moid', ''),
+            'organization': policy.get('Organization', {}).get('Name', 'default'),
+            'organization_moid': policy.get('Organization', {}).get('Moid', ''),
+            'tags': policy.get('Tags', []),
+            'others': {
+              'target_platform': policy.get('TargetPlatform', 'FIAttached'),
+              'iqn_allocation_type': policy.get('IqnAllocationType', 'None'),
+              'placement_mode': policy.get('PlacementMode', 'custom'),
+              'azure_qos_enabled': policy.get('AzureQosEnabled', false),
+              'vnics': policy.get('VnicEthIfs', [])
+            }
+          } -%}
+          {%- set _ = policies_list.append(transformed_policy) -%}
+        {%- endfor -%}
+      {%- endif -%}
+      {{ policies_list }}
+  when: policy_operation == "fetch" and lan_connectivity_policies_all_result.api_response is defined

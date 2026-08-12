@@ -1,0 +1,373 @@
+# values for all supported component types in Orbis
+# Organized by top-level category: policies, pools, profiles, templates
+
+policies:
+  vlans:
+    name: VLAN
+    description: Orbis Vlan
+    organization: default
+    others:
+      vlan_id: 1
+      auto_allow_on_uplinks: false
+      is_native: false
+  bios_policy:
+    name: BIOSPolicy
+    description: Orbis BIOS policy
+    organization: default
+    others:
+      cdn_enable: "enabled"
+      processor_c6report: "enabled"
+      work_load_config: "Balanced"
+      cpu_power_management: "energy-efficient"
+      enhanced_intel_speed_step_tech: "enabled"
+      hardware_prefetch: "enabled"
+      energy_efficient_turbo: "enabled"
+      cpu_performance: "hpc"
+      package_cstate_limit: "C0 C1 State"
+      processor_c1e: "disabled"
+      intel_speed_select: "platform-default"
+      intel_turbo_boost_tech: "platform-default"
+      intel_dynamic_speed_select: "platform-default"
+      intel_hyper_threading_tech: "enabled"
+      intel_virtualization_technology: "enabled"
+  power_policy:
+    name: PowerPolicy
+    description: Orbis Power policy
+    organization: default
+    others:
+      power_profiling: "Enabled"
+      power_priority: "Low"
+      power_restore_state: "AlwaysOff"
+      redundancy_mode: "N+1"
+      processor_package_power_limit: "Default"
+      dynamic_rebalancing: "Enabled"
+      extended_power_capacity: "Enabled"
+      power_save_mode: "Enabled"
+  thermal_policy:
+    name: ThermalPolicy
+    description: Orbis Thermal policy
+    organization: default
+    others: 
+      fan_control_mode: "Balanced"
+  vlanpolicy:
+    name: VlanPolicy
+    description: Orbis Vlan policy
+    organization: default
+    others: {}
+  multicastpolicy:
+    name: MulticastPolicy
+    description: Orbis Multicast policy
+    organization: default
+    others:
+      snooping_state: "Enabled"
+      querier_state: "Disabled"
+      querier_ip_address: ""
+      querier_ip_address_peer: ""
+      src_ip_proxy: "Enabled"
+  boot_policy:
+    name: BootPolicy
+    description: Orbis Boot policy
+    organization: default
+    others:
+      boot_devices:
+        - class_id: boot.LocalDisk
+          object_type: boot.LocalDisk
+          name: MStorBootVd
+          slot: MSTOR-RAID
+          enabled: true
+        - class_id: boot.VirtualMedia
+          object_type: boot.VirtualMedia
+          name: KVM-Mapped-ISO
+          subtype: kvm-mapped-dvd
+          enabled: true
+        - class_id: boot.VirtualMedia
+          object_type: boot.VirtualMedia
+          name: CIMC-Mapped-ISO
+          subtype: cimc-mapped-dvd
+          enabled: true
+  vmedia_policy:
+    name: vMediaPolicy
+    description: Orbis vMedia policy
+    organization: default
+    others:
+      low_power_usb: true
+      enabled: true
+      encryption: true
+      mappings:
+        - authentication_protocol: none
+          device_type: cdd
+          host_name: localhost
+          mount_protocol: http
+          mount_options: port=8000
+          remote_path: /deployment-files/<name>
+          remote_file: host_discovery.iso
+          volume_name: host_discovery.iso
+  imcaccesspolicy:
+    name: IMCAccessPolicy
+    description: Orbis IMC access policy
+    organization: default
+    others:
+      access_type:
+        enable_ip_v4: true
+        enable_ip_v6: false
+      access_configuration_type:
+        configure_inband: true
+        configure_out_of_band: true
+  localuserpolicy:
+    name: LocalUserPolicy
+    description: Orbis Local user policy
+    organization: default
+    others:
+      password_properties:
+        password_history: 5
+        enable_password_expiry: false
+        password_expiry_duration: 90
+        enforce_strong_password: false
+        force_send_password: false
+      local_users:
+        username: "aipodadmin"
+        password: "Cisco.123"
+  kvmpolicy:
+    name: KVMPolicy
+    description: Orbis KVM policy
+    organization: default
+    others:
+      enabled: true
+      enable_video_encryption: true
+      enable_local_server_video: true
+      remote_port: 33333
+      maximum_sessions: 3
+      tunneled_kvm_enabled: true
+  ethernetadapterpolicy:
+    name: EthernetAdapterPolicy
+    description: Orbis Ethernet Adapter Policy
+    organization: default
+    others:
+      advanced_filter: false
+      arfs_settings:
+        enabled: false
+      completion_queue_settings:
+        count: 9
+        ring_size: 1
+      geneve_enabled: false
+      interrupt_scaling: false
+      interrupt_settings:
+        count: 11
+        mode: MSIx
+        coalescing_time: 125
+        coalescing_type: MIN
+      nvgre_settings:
+        enabled: false
+      roce_settings:
+        enabled: false
+      rss_hash_settings:
+        class_id: vnic.RssHashSettings
+        ipv4_hash: true
+        ipv6_ext_hash: false
+        ipv6_hash: true
+        object_type: vnic.RssHashSettings
+        tcp_ipv4_hash: true
+        tcp_ipv6_ext_hash: false
+        tcp_ipv6_hash: true
+        udp_ipv4_hash: false
+        udp_ipv6_hash: false
+      rss_settings: true
+      rx_queue_settings:
+        count: 8
+        ring_size: 4096
+      tcp_offload_settings:
+        tx_checksum: true
+        rx_checksum: true
+        large_send: true
+        large_receive: true
+      tx_queue_settings:
+        count: 1
+        ring_size: 4096
+      uplink_failback_timeout: 5
+      vxlan_settings:
+        enabled: false
+  ethernetnetworkcontrolpolicy:
+    name: EthernetNetworkControlPolicy
+    description: Orbis Ethernet Network Control Policy
+    organization: default
+    others:
+      cdp_enabled: true
+      mac_registration_mode: nativeVlanOnly
+      forge_mac: allow
+      uplink_fail_action: linkDown
+      lldp_settings:
+        receive_enabled: true
+        transmit_enabled: true
+      network_policy: null
+  ethernetnetworkpolicy:
+    name: EthernetNetworkPolicy
+    description: Orbis Ethernet Network Policy
+    organization: default
+    others:
+      vlan_settings:
+        default_vlan: 1
+        mode: "TRUNK"
+        allowed_vlans: "1,11,12,13"
+      target_platform: "FIAttached"
+  ethernetqospolicy:
+    name: EthernetQoSPolicy
+    description: Orbis Ethernet QoS Policy
+    organization: default
+    others:
+      priority: "Best Effort"
+      burst: 1024
+      mtu: 1500
+      trust_host_cos: true
+  lanconnectivitypolicy:
+    name: LANConnectivityPolicy
+    description: Orbis LAN Connectivity Policy
+    organization: default
+    others:
+      iqn_allocation_type: "None"
+      placement_mode: "custom"
+      target_platform: "FIAttached"
+      azure_qos_enabled: true
+      eth_ifs: []
+  ethernetnetworkgrouppolicy:
+    name: EthernetNetworkGroupPolicy
+    description: Orbis Ethernet Network Group Policy
+    organization: default
+    others:
+      vlan_settings:
+        native_vlan: 1
+        allowed_vlans: "1,11,12,13"
+  vnicpolicy:
+    name: Vnic-A
+    description: Orbis VNIC Policy
+    organization: default
+    others:
+      cdn: "vnic1"
+      failover_enabled: false
+      mac_address_type: "POOL"
+      order: 0
+      switch_id: "A"  # Default to Fabric Interconnect A - MANDATORY for VNIC placement
+      placement:
+        auto_pci_link: true
+        auto_slot_id: true
+        switch_id: "A"  # Also include in placement for redundancy
+      pin_group_name: ""
+  storagepolicy:
+    name: StoragePolicy
+    description: Orbis Storage Policy
+    organization: default
+    others:
+      default_drive_mode: "RAID0"
+      unused_disks_state: "NoChange"
+      use_jbod_for_vd_creation: false
+      global_hot_spares: ""
+      secure_jbods: ""
+      m2_virtual_drive:
+        enable: true
+        controller_slot: "MSTOR-RAID-1"
+      raid0_drive:
+        enable: true
+        virtual_drive_policy:
+          drive_cache: "Default"
+          read_policy: "Default"
+          strip_size: 512
+          access_policy: "Default"
+
+pools:
+  ip_pool:
+    name: IPPool
+    description: Orbis IP pool
+    organization: default
+    others:
+      ipv4_block:
+        - _from: 10.0.0.1
+          to: 10.0.0.10
+          size: 10
+      ipv4_config:
+        gateway: 10.0.0.1
+        netmask: 255.255.255.0
+        primary_dns: 8.8.8.8
+        secondary_dns: 8.8.4.4
+  mac_pool:
+    name: MACPool
+    description: Orbis MAC pool
+    organization: default
+    others:
+      mac_blocks:
+        - _from: 00:25:B5:00:00:00
+          to: 00:25:B5:00:00:FF
+          size: 256
+  uuid_pool:
+    name: UUIDPool
+    description: Orbis UUID pool
+    organization: default
+    others:
+      uuid_blocks:
+        - from: "00000000-0000-0000-0000-000000000001"
+          to: "00000000-0000-0000-0000-0000000000FF"
+          size: 255
+
+profiles:
+  chassis_profile:
+    name: ChassisProfile
+    description: Orbis Chassis profile
+    organization: default
+    policy_bucket:
+      - Power Policy
+      - Thermal Policy
+    others: {}
+  server_profile:
+    name: ServerProfile
+    description: Orbis Server profile
+    organization: default
+    target_platform: "FIAttached"
+    policy_bucket:
+      - BIOS Policy
+      - Boot Policy
+      - vMedia Policy
+      - IMC Access Policy
+      - Local User Policy
+      - KVM Policy
+      - Storage Policy
+    others: {}
+  domain_profile:
+    name: DomainProfile
+    description: Orbis Domain profile
+    organization: default
+    policy_bucket:
+      - Multicast Policy
+      - VLAN Policy
+      - Ethernet Network Policy
+    others: {}
+
+templates:
+  chassis_template:
+    name: ChassisTemplate
+    description: Orbis Chassis template
+    organization: default
+    policy_bucket:
+      - Power Policy
+      - Thermal Policy
+    others: {}
+  server_template:
+    name: ServerTemplate
+    description: Orbis Server template
+    organization: default
+    uuid_pool: UUID-Pool
+    policy_bucket:
+      - BIOS Policy
+      - Boot Policy
+      - vMedia Policy
+      - IMC Access Policy
+      - Local User Policy
+      - LAN Connectivity Policy
+      - Storage Policy
+    others: {}
+  domain_template:
+    name: Domain-Template
+    description: Orbis Domain template
+    organization: default
+    policy_bucket:
+      - Multicast Policy
+      - VLAN Policy
+      - Ethernet Network Policy
+    others: {}

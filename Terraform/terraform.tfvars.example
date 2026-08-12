@@ -1,0 +1,265 @@
+#____________________________________________________________
+#
+# terraform.tfvars.example
+# Copy to terraform.tfvars and fill in your values.
+#____________________________________________________________
+
+# Provider
+api_key_id      = "YOUR_API_KEY_ID"
+api_private_key = "../Ansible/Intersight-SecretKey.txt"
+endpoint        = "https://intersight.com"
+
+# Default organization MOID (Settings > Organizations in Intersight UI)
+org_moid = "YOUR_ORG_MOID"
+
+# Optional: default tags applied to all resources
+tags = [
+  { key = "managed-by", value = "terraform" }
+]
+
+#------------------------------------------------------------
+# Pools
+#------------------------------------------------------------
+
+ip_pools = {
+  "Auto-IPPool" = {
+    assignment_order = "default"
+    ipv4_blocks = {
+      "block1" = { from = "192.168.1.100", size = 50 }
+    }
+    ipv4_config = {
+      "config1" = {
+        gateway     = "192.168.1.1"
+        netmask     = "255.255.255.0"
+        primary_dns = "8.8.8.8"
+      }
+    }
+  }
+}
+
+mac_pools = {
+  "Auto-MACPool-A" = {
+    mac_blocks = {
+      "block1" = { from = "00:25:B5:A0:00:00", size = 256 }
+    }
+  }
+  "Auto-MACPool-B" = {
+    mac_blocks = {
+      "block1" = { from = "00:25:B5:B0:00:00", size = 256 }
+    }
+  }
+}
+
+uuid_pools = {
+  "Auto-UUIDPool" = {
+    prefix = "000025B5-0000-0000"
+    uuid_blocks = {
+      "block1" = { from = "000025B5-0000-0000-0000-000000000000", size = 256 }
+    }
+  }
+}
+
+#------------------------------------------------------------
+# Chassis Policies
+#------------------------------------------------------------
+
+power_policies = {
+  "Auto-PowerPolicy" = {
+    redundancy_mode     = "Grid"
+    power_restore_state = "LastState"
+  }
+}
+
+thermal_policies = {
+  "Auto-ThermalPolicy" = {
+    fan_control_mode = "Balanced"
+  }
+}
+
+#------------------------------------------------------------
+# Server Compute Policies
+#------------------------------------------------------------
+
+bios_policies = {
+  "Auto-BIOSPolicy" = {
+    work_load_config                = "Balanced"
+    cpu_power_management            = "energy-efficient"
+    intel_hyper_threading_tech      = "enabled"
+    intel_virtualization_technology = "enabled"
+    processor_c6report              = "enabled"
+    numa_optimized                  = "enabled"
+  }
+}
+
+boot_order_policies = {
+  "Auto-BootPolicy" = {
+    boot_mode = "Uefi"
+    boot_devices = {
+      "LocalDisk" = {
+        object_type           = "boot.LocalDisk"
+        name                  = "MStorBootVd"
+        additional_properties = jsonencode({ Slot = "MSTOR-RAID" })
+      }
+    }
+  }
+}
+
+#------------------------------------------------------------
+# Server Management Policies
+#------------------------------------------------------------
+
+kvm_policies = {
+  "Auto-KVMPolicy" = {
+    enable_virtual_kvm      = true
+    enable_video_encryption = true
+    maximum_sessions        = 4
+    remote_port             = 2068
+  }
+}
+
+imc_access_policies = {
+  "Auto-IMCAccessPolicy" = {
+    inband_vlan_id = 111
+    enable_ipv4    = true
+    enable_ipv6    = false
+    # inband_ip_pool = "<IP Pool MOID>"
+  }
+}
+
+local_user_policies = {
+  "Auto-LocalUserPolicy" = {
+    enforce_strong_password = false
+    password_history        = 5
+  }
+}
+
+#------------------------------------------------------------
+# Server Network Policies
+#------------------------------------------------------------
+
+ethernet_adapter_policies = {
+  "Auto-EthernetAdapterPolicy" = {
+    receive_side_scaling_enable = true
+    interrupts                  = 8
+    receive_queue_count         = 4
+    transmit_queue_count        = 1
+  }
+}
+
+ethernet_network_group_policies = {
+  "Auto-EthernetNetworkGroupPolicy-mgmt" = {
+    native_vlan   = 111
+    allowed_vlans = "111"
+  }
+  "Auto-EthernetNetworkGroupPolicy-data" = {
+    native_vlan   = 100
+    allowed_vlans = "100-200"
+  }
+}
+
+ethernet_network_control_policies = {
+  "Auto-EthernetNetworkControlPolicy" = {
+    cdp_enable           = false
+    lldp_enable_receive  = true
+    lldp_enable_transmit = true
+  }
+}
+
+ethernet_qos_policies = {
+  "Auto-EthernetQoSPolicy" = {
+    mtu      = 9000
+    priority = "Best Effort"
+    burst    = 1024
+  }
+}
+
+lan_connectivity_policies = {
+  "Auto-LANConnectivityPolicy" = {
+    target_platform   = "FIAttached"
+    placement_mode    = "custom"
+    azure_qos_enabled = true
+  }
+}
+
+# vnics are attached to a LAN Connectivity policy by moid reference
+# vnics = {
+#   "management" = {
+#     eth_adapter_policy_moid         = "<moid>"
+#     eth_qos_policy_moid             = "<moid>"
+#     eth_network_control_policy_moid = "<moid>"
+#     lan_connectivity_policy_moid    = "<moid>"
+#     placement_switch_id             = "A"
+#     placement_pci_order             = 0
+#     eth_network_group_policy_moid   = ["<moid>"]
+#     mac_address_pool_moid           = ["<moid>"]
+#   }
+# }
+
+#------------------------------------------------------------
+# Server Storage Policies
+#------------------------------------------------------------
+
+storage_policies = {
+  "Auto-StoragePolicy" = {
+    unused_disks_state = "NoChange"
+    m2_configuration = {
+      "m2" = { controller_slot = "MSTOR-RAID-1", enable = true }
+    }
+  }
+}
+
+#------------------------------------------------------------
+# Domain Policies
+#------------------------------------------------------------
+
+multicast_policies = {
+  "Auto-MulticastPolicy" = {
+    querier_state  = "Disabled"
+    snooping_state = "Enabled"
+  }
+}
+
+vlan_policies = {
+  "Auto-VLANPolicy" = {
+    vlans = {
+      "mgmt" = {
+        vlan_id   = 111
+        name      = "mgmt"
+        is_native = false
+      }
+      "data" = {
+        vlan_id   = 100
+        name      = "data"
+        is_native = false
+      }
+    }
+  }
+}
+
+#------------------------------------------------------------
+# Templates
+#------------------------------------------------------------
+
+# server_templates = {
+#   "Auto-ServerTemplate" = {
+#     target_platform = "FIAttached"
+#     # uuid_pool_moid = intersight_uuidpool_pool.uuid_pool["Auto-UUIDPool"].moid
+#     policy_bucket = [
+#       { moid = "<bios_policy_moid>",   object_type = "bios.Policy" },
+#       { moid = "<boot_policy_moid>",   object_type = "boot.PrecisionPolicy" },
+#       { moid = "<kvm_policy_moid>",    object_type = "kvm.Policy" },
+#       { moid = "<storage_policy_moid>",object_type = "storage.StoragePolicy" },
+#     ]
+#   }
+# }
+
+#------------------------------------------------------------
+# Profiles
+#------------------------------------------------------------
+
+# server_profiles = {
+#   "Auto-ServerProfile" = {
+#     target_platform = "FIAttached"
+#     # src_template = [intersight_server_profile_template.server["Auto-ServerTemplate"].moid]
+#   }
+# }

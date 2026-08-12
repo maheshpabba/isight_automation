@@ -1,0 +1,98 @@
+
+---
+# Deploy Ethernet Network Control Policy from merged configuration
+- name: "Deploy Ethernet Network Control Policy: {{ ethernet_control_policy.name }}"
+  vars:
+    # Parse JSON configuration from 'others' field
+    control_config: >-
+      {%- if ethernet_control_policy.others is defined -%}
+        {%- if ethernet_control_policy.others is string -%}
+          {{ ethernet_control_policy.others | from_json }}
+        {%- else -%}
+          {{ ethernet_control_policy.others }}
+        {%- endif -%}
+      {%- else -%}
+        {}
+      {%- endif -%}
+    
+    # Extract configuration values with defaults
+    cdp_enabled: "{{ control_config.cdp_enabled | default('false') }}"
+    lldp_transmit_enabled: "{{ control_config.lldp_transmit_enabled | default('false') }}"
+    lldp_receive_enabled: "{{ control_config.lldp_receive_enabled | default('false') }}"
+    mac_registration_mode: "{{ control_config.mac_registration_mode | default('nativeVlanOnly') }}"
+    uplink_fail_action: "{{ control_config.uplink_fail_action | default('linkDown') }}"
+    forge_mac: "{{ control_config.forge_mac | default('allow') }}"
+
+  cisco.intersight.intersight_ethernet_network_control_policy:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    organization: "{{ ethernet_control_policy.organization | default('default') }}"
+    name: "{{ ethernet_control_policy.name }}"
+    description: "{{ ethernet_control_policy.description | default('Ethernet Network Control policy created with Ansible') }}"
+    cdp_enabled: "{{ cdp_enabled }}"
+    lldp_transmit_enabled: "{{ lldp_transmit_enabled }}"
+    lldp_receive_enabled: "{{ lldp_receive_enabled }}"
+    mac_registration_mode: "{{ mac_registration_mode }}"
+    uplink_fail_action: "{{ uplink_fail_action }}"
+    forge_mac: "{{ forge_mac }}"
+    state: "{{ state | default('present') }}"
+  register: ethernet_control_policy_create_result
+  loop: "{{ intersight_server_policy_config.ethernetnetworkcontrolpolicy | default([]) }}"
+  loop_control:
+    loop_var: ethernet_control_policy
+  when: policy_operation == "deploy" and intersight_server_policy_config.ethernetnetworkcontrolpolicy is defined
+
+# Fetch all Ethernet Network Control Policies
+- name: Fetch all Ethernet Network Control Policies
+  cisco.intersight.intersight_ethernet_network_control_policy_info:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+  register: ethernet_network_control_policies_all_result
+  when: policy_operation == "fetch"
+
+- name: Debug Ethernet Network Control Policies
+  debug:
+    var: ethernet_network_control_policies_all_result
+  when: policy_operation == "fetch"
+
+- name: Transform Ethernet Network Control Policies Data
+  set_fact:
+    transformed_ethernet_network_control_policies: >-
+      {%- set policies_list = [] -%}
+      {%- if ethernet_network_control_policies_all_result.api_response is defined -%}
+        {%- if ethernet_network_control_policies_all_result.api_response is iterable and ethernet_network_control_policies_all_result.api_response is not string and ethernet_network_control_policies_all_result.api_response is not mapping -%}
+          {%- set policies_data = ethernet_network_control_policies_all_result.api_response -%}
+        {%- elif ethernet_network_control_policies_all_result.api_response.Results is defined -%}
+          {%- set policies_data = ethernet_network_control_policies_all_result.api_response.Results -%}
+        {%- else -%}
+          {%- set policies_data = [ethernet_network_control_policies_all_result.api_response] -%}
+        {%- endif -%}
+        {%- for policy in policies_data -%}
+          {%- set transformed_policy = {
+            'name': policy.get('Name', ''),
+            'description': policy.get('Description', ''),
+            'moid': policy.get('Moid', ''),
+            'organization': policy.get('Organization', {}).get('Name', 'default'),
+            'organization_moid': policy.get('Organization', {}).get('Moid', ''),
+            'tags': policy.get('Tags', []),
+            'others': {
+              'cdp_enabled': policy.get('CdpEnabled', 'false'),
+              'lldp_transmit_enabled': policy.get('LldpSettings', {}).get('TransmitEnabled', 'false'),
+              'lldp_receive_enabled': policy.get('LldpSettings', {}).get('ReceiveEnabled', 'false'),
+              'mac_registration_mode': policy.get('MacRegistrationMode', 'nativeVlanOnly'),
+              'uplink_fail_action': policy.get('UplinkFailAction', 'linkDown'),
+              'forge_mac': policy.get('ForgeMac', 'allow')
+            }
+          } -%>
+          {%- set _ = policies_list.append(transformed_policy) -%}
+        {%- endfor -%}
+      {%- endif -%}
+      {{ policies_list }}
+  when: false
+
+- name: Set empty transformed ethernet network control policies (testing)
+  set_fact:
+    transformed_ethernet_network_control_policies: []
+  when: policy_operation == "fetch"

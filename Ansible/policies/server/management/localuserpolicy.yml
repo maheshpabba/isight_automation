@@ -1,0 +1,94 @@
+---
+# Fetch IAM EndPoint Roles for role assignment
+- name: Fetch IAM EndPoint Roles
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: "/iam/EndPointRoles"
+    api_body: {}
+    query_params:
+      $top: 100
+  register: endpoint_roles_result
+  when: policy_operation == "deploy" and intersight_server_policy_config.localuserpolicy is defined
+
+# Select appropriate admin role (preferring Account Administrator with IMC platform)
+- name: Select Admin Role
+  set_fact:
+    selected_admin_role: "admin"
+  when: policy_operation == "deploy" and intersight_server_policy_config.localuserpolicy is defined and endpoint_roles_result.api_response is defined
+
+# Deploy Local User Policy from merged configuration
+- name: Deploy Local User Policy
+  vars:
+    # Parse JSON configuration from 'others' field
+    user_config: >-
+      {%- if local_user_policy.others is defined -%}
+        {%- if local_user_policy.others is string -%}
+          {{ local_user_policy.others | from_json }}
+        {%- else -%}
+          {{ local_user_policy.others }}
+        {%- endif -%}
+      {%- else -%}
+        {}
+      {%- endif -%}
+
+  cisco.intersight.intersight_local_user_policy:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    organization: "{{ local_user_policy.organization | default('default') }}"
+    name: "{{ local_user_policy.name }}"
+    description: "{{ local_user_policy.description | default('Local User policy created with Ansible') }}"
+    password_history: "{{ user_config.password_properties.password_history | default(5) }}"
+    enable_password_expiry: "{{ user_config.password_properties.enable_password_expiry | default('false') }}"
+    enforce_strong_password: "{{ user_config.password_properties.enforce_strong_password | default('false') }}"
+    local_users: >-
+      {%- set users_with_roles = [] -%}
+      {%- for user in (user_config.local_users | default([])) -%}
+        {%- set user_with_role = user.copy() -%}
+        {%- set _ = user_with_role.update({'role': selected_admin_role}) -%}
+        {%- set _ = users_with_roles.append(user_with_role) -%}
+      {%- endfor -%}
+      {{ users_with_roles }}
+    state: "{{ state | default('present') }}"
+  register: local_user_policy_create_result
+  loop: "{{ intersight_server_policy_config.localuserpolicy | default([]) }}"
+  loop_control:
+    loop_var: local_user_policy
+  when: policy_operation == "deploy" and intersight_server_policy_config.localuserpolicy is defined and selected_admin_role is defined and selected_admin_role != ""
+
+# Create EndPoint Users for each local user policy
+- name: Create EndPoint Users
+  cisco.intersight.intersight_rest_api:
+    api_private_key: "{{ api_private_key }}"
+    api_key_id: "{{ api_key_id }}"
+    api_uri: "{{ api_uri | default(omit) }}"
+    resource_path: "/iam/EndPointUsers"
+    api_body:
+      Name: "{{ user_config.local_users.username | default('Orbis_LocalUser') }}"
+      Organization:
+        Moid: "{{ local_user_policy.organization_moid | default('') }}"
+        ObjectType: "organization.Organization"
+    query_params: {}
+  register: endpoint_user_result
+  vars:
+    user_config: >-
+      {%- if local_user_policy.others is defined -%}
+        {%- if local_user_policy.others is string -%}
+          {{ local_user_policy.others | from_json }}
+        {%- else -%}
+          {{ local_user_policy.others }}
+        {%- endif -%}
+      {%- else -%}
+        {}
+      {%- endif -%}
+  loop: "{{ intersight_server_policy_config.localuserpolicy | default([]) }}"
+  loop_control:
+    loop_var: local_user_policy
+  when: policy_operation == "deploy" and intersight_server_policy_config.localuserpolicy is defined and selected_admin_role != ""
+
+        {%- endfor -%}
+      {%- endif -%}
+      {{ policies_list }}
+  when: policy_operation == "fetch" and local_user_policies_all_result.api_response is defined
