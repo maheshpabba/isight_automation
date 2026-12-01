@@ -15,21 +15,12 @@ class KVMPolicy:
         return resolve_org_name(self.organization_instance, organization_moid)
 
 
-    def get_organization(self,organization_name = 'default',moid=None):
-        if moid:
-            return OrganizationOrganizationRelationship(class_id="mo.MoRef",
-                                                        object_type="organization.Organization",
-                                                        moid=moid)
-        odata = {"filter":f"Name eq {organization_name}"}
-        organizations = self.organization_instance.get_organization_organization_list(**odata)
-        if organizations.results and len(organizations.results) > 0:
-            moid = organizations.results[0].moid
-        else:
-            logging.error("No organization was found with given name")
+    def get_organization(self, organization_name='default', moid=None):
+        from Python.intersight_base import resolve_org_moid
+        resolved_moid = resolve_org_moid(self.organization_instance, moid or organization_name)
         return OrganizationOrganizationRelationship(class_id="mo.MoRef",
                                                     object_type="organization.Organization",
-                                                    moid=moid)
-
+                                                    moid=resolved_moid)
     def get_kvm_policy_default_values(self):
         defaults = DefaultsLoader.get_defaults('policies', 'kvmpolicy')
         if defaults and "others" in defaults:
@@ -42,6 +33,7 @@ class KVMPolicy:
         name = policy_dict.get("name", "Orbis_KVM_Policy")
         description = policy_dict.get("description", "Orbis KVM Policy")
         organization = self.get_organization(moid=policy_dict.get('organization')) if policy_dict.get('organization') else self.get_organization()
+        others = policy_dict.get("others", {})
         # KvmPolicy | The 'kvm.Policy' resource to create.
         kvm_policy = KvmPolicy()
 
@@ -49,11 +41,12 @@ class KVMPolicy:
         kvm_policy.name = name
         kvm_policy.description = description
         kvm_policy.organization = organization
-        kvm_policy.maximum_sessions = policy_dict.get('maximum_sessions', defaults.get('maximum_sessions', 3))
-        kvm_policy.remote_port = policy_dict.get('remote_port', defaults.get('remote_port', 33333))
-        kvm_policy.enabled = policy_dict.get('enabled', defaults.get('enabled', True))
-        kvm_policy.enable_video_encryption = policy_dict.get('enable_video_encryption', defaults.get('enable_video_encryption', True))
-        kvm_policy.enable_local_server_video = policy_dict.get('enable_local_server_video', defaults.get('enable_local_server_video', True))
+        kvm_policy.maximum_sessions = others.get('maximum_sessions', defaults.get('maximum_sessions', 3))
+        kvm_policy.remote_port = others.get('remote_port', defaults.get('remote_port', 33333))
+        kvm_policy.enabled = others.get('enabled', defaults.get('enabled', True))
+        kvm_policy.enable_video_encryption = others.get('enable_video_encryption', defaults.get('enable_video_encryption', True))
+        kvm_policy.enable_local_server_video = others.get('enable_local_server_video', defaults.get('enable_local_server_video', True))
+        kvm_policy.tunneled_kvm_enabled = others.get('tunneled_kvm_enabled', defaults.get('tunneled_kvm_enabled', False))
 
         # Example passing only required values which don't have defaults set
         try:
@@ -80,7 +73,8 @@ class KVMPolicy:
                     "remote_port": getattr(p, 'remote_port', None),
                     "enabled": getattr(p, 'enabled', None),
                     "enable_video_encryption": getattr(p, 'enable_video_encryption', None),
-                    "enable_local_server_video": getattr(p, 'enable_local_server_video', None)
+                    "enable_local_server_video": getattr(p, 'enable_local_server_video', None),
+                    "tunneled_kvm_enabled": getattr(p, 'tunneled_kvm_enabled', None)
                 }
             }
         else:

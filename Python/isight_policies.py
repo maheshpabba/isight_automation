@@ -209,7 +209,7 @@ class IntersightPolicies(IntersightBase):
             elif "ethernet" in pt and "qos" in pt:
                 r = EthernetQoSPolicy(self.client).api_instance.get_vnic_eth_qos_policy_list(**odata)
             elif "ethernet" in pt and "network" in pt:
-                r = EthernetNetworkControlPolicy(self.client).api_instance.get_vnic_eth_network_policy_list(**odata)
+                r = EthernetNetworkPolicy(self.client).api_instance.get_vnic_eth_network_policy_list(**odata)
             elif "vlan" in pt and "policy" in pt:
                 r = VlanPolicy(self.client).api_instance.get_fabric_eth_network_policy_list(**odata)
             elif "vlan" in pt:
@@ -353,7 +353,7 @@ class IntersightPolicies(IntersightBase):
                     logging.info(f"✅ Created Ethernet Network Control Policy: {policy_data.get('name', 'Unknown')}")
                 else:
                     logging.error(f"❌ [ERROR] Failed to create Ethernet Network Control Policy: {policy_data.get('name', 'Unknown')}, Reason: {response}")
-            elif "ethernet" in pt and "network" in pt and "policy" in pt or "ethernet" in pt and "network" in pt and "policy" in pt:
+            elif "ethernet" in pt and "network" in pt and "policy" in pt and "group" not in pt and "control" not in pt:
                 #logging.debug(f"Creating Ethernet Network Policy with data: {policy_data}")
                 from .policies.server.network.ethernet_network_policy import EthernetNetworkPolicy
                 eth_net_policy = EthernetNetworkPolicy(self.client)

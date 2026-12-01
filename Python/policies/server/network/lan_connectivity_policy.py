@@ -18,22 +18,12 @@ class LanConnectivityPolicy:
         return resolve_org_name(self.organization_instance, organization_moid)
 
 
-    def get_organization(self,organization_name = 'default',moid=None):
-        if moid:
-            return OrganizationOrganizationRelationship(class_id="mo.MoRef",
-                                                        object_type="organization.Organization",
-                                                        moid=moid)
-        odata = {"filter":f"Name eq {organization_name}"}
-        organizations = self.organization_instance.get_organization_organization_list(**odata)
-        if organizations.results and len(organizations.results) > 0:
-            moid = organizations.results[0].moid
-        else:
-            logging.error("No organization was found with given name")
+    def get_organization(self, organization_name='default', moid=None):
+        from Python.intersight_base import resolve_org_moid
+        resolved_moid = resolve_org_moid(self.organization_instance, moid or organization_name)
         return OrganizationOrganizationRelationship(class_id="mo.MoRef",
                                                     object_type="organization.Organization",
-                                                    moid=moid)
-
-
+                                                    moid=resolved_moid)
     def get_lan_connectivity_policy_default_values(self):
         defaults = None
         try:
@@ -47,19 +37,20 @@ class LanConnectivityPolicy:
 
     def create_lan_connectivity_policy(self, policy_dict):
         defaults = self.get_lan_connectivity_policy_default_values()
+        others = policy_dict.get('others', {})
         for k in defaults:
-            if k not in policy_dict or policy_dict[k] is None:
-                policy_dict[k] = defaults[k]
+            if k not in others or others[k] is None:
+                others[k] = defaults[k]
         organization = self.get_organization(moid=policy_dict.get('organization')) if policy_dict.get('organization') else self.get_organization()
-        eth_ifs = [VnicEthIfRelationship(class_id="mo.MoRef", object_type="vnic.EthIf", moid=moid) for moid in policy_dict.get('eth_ifs', [])] if policy_dict.get('eth_ifs') else []
+        eth_ifs = [VnicEthIfRelationship(class_id="mo.MoRef", object_type="vnic.EthIf", moid=moid) for moid in others.get('eth_ifs', [])] if others.get('eth_ifs') else []
         policy = VnicLanConnectivityPolicy(
             name=policy_dict["name"],
             description=policy_dict.get("description", ""),
             organization=organization,
-            iqn_allocation_type=policy_dict.get("iqn_allocation_type", "None"),
-            placement_mode=policy_dict.get("placement_mode", "custom"),
-            target_platform=policy_dict.get("target_platform", "Standalone"),
-            azure_qos_enabled=policy_dict.get("azure_qos_enabled", True),
+            iqn_allocation_type=others.get("iqn_allocation_type", "None"),
+            placement_mode=others.get("placement_mode", "custom"),
+            target_platform=others.get("target_platform", "Standalone"),
+            azure_qos_enabled=others.get("azure_qos_enabled", True),
             eth_ifs=eth_ifs
         )
         try:
@@ -72,7 +63,7 @@ class LanConnectivityPolicy:
 
     def get_lan_connectivity_policy(self, policy_name):
         odata = {"filter": f"Name eq '{policy_name}'"}
-        policies = self.api_instance.get_lan_connectivity_policy_list(**odata)
+        policies = self.api_instance.get_vnic_lan_connectivity_policy_list(**odata)
         if policies.results and len(policies.results) > 0:
             p = policies.results[0]
             return {

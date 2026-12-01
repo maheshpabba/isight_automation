@@ -21,7 +21,7 @@ from .intersight_base import IntersightBase, load_config
 _PKG_DIR = os.path.dirname(os.path.abspath(__file__))
 _INVENTORY_PATH = os.path.join(_PKG_DIR, "inventory", "inventory.json")
 
-logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+logging.basicConfig(level=logging.DEBUG, format="%(levelname)s %(message)s")
 
 
 def _load_inventory() -> dict:
@@ -210,6 +210,11 @@ def main():
     )
     args = parser.parse_args()
     try:
+        from .intersight_base import load_config
+        _cfg = load_config()
+        logging.getLogger().setLevel(
+            getattr(logging, _cfg.get("log_level", "INFO").upper(), logging.INFO)
+        )
         IntersightRestore().run(dry_run=args.dry_run)
     except FileNotFoundError as e:
         logging.error(str(e))

@@ -17,23 +17,12 @@ class EthernetNetworkPolicy:
         return resolve_org_name(self.organization_instance, organization_moid)
 
 
-    def get_organization(self,organization_name = 'default',moid=None):
-        if moid:
-            return OrganizationOrganizationRelationship(class_id="mo.MoRef",
-                                                        object_type="organization.Organization",
-                                                        moid=moid)
-        odata = {"filter":f"Name eq {organization_name}"}
-        organizations = self.organization_instance.get_organization_organization_list(**odata)
-        if organizations.results and len(organizations.results) > 0:
-            moid = organizations.results[0].moid
-        else:
-            logging.error("No organization was found with given name")
+    def get_organization(self, organization_name='default', moid=None):
+        from Python.intersight_base import resolve_org_moid
+        resolved_moid = resolve_org_moid(self.organization_instance, moid or organization_name)
         return OrganizationOrganizationRelationship(class_id="mo.MoRef",
                                                     object_type="organization.Organization",
-                                                    moid=moid)
-
-
-
+                                                    moid=resolved_moid)
     def get_ethernet_network_policy_default_values(self):
         defaults = None
         try:
@@ -47,17 +36,18 @@ class EthernetNetworkPolicy:
 
     def create_ethernet_network_policy(self, policy_dict):
         defaults = self.get_ethernet_network_policy_default_values()
+        others = policy_dict.get('others', {})
         for k in defaults:
-            if k not in policy_dict or policy_dict[k] is None:
-                policy_dict[k] = defaults[k]
+            if k not in others or others[k] is None:
+                others[k] = defaults[k]
         organization = self.get_organization(moid=policy_dict.get('organization')) if policy_dict.get('organization') else self.get_organization()
-        vlan_settings = VnicVlanSettings(**policy_dict.get('vlan_settings', {})) if policy_dict.get('vlan_settings') else None
+        vlan_settings = VnicVlanSettings(**others.get('vlan_settings', {})) if others.get('vlan_settings') else None
         policy = VnicEthNetworkPolicy(
             name=policy_dict["name"],
             description=policy_dict.get("description", ""),
             organization=organization,
             vlan_settings=vlan_settings,
-            target_platform=policy_dict.get("target_platform", "Standalone")
+            target_platform=others.get("target_platform", "Standalone")
         )
         try:
             resp = self.api_instance.create_vnic_eth_network_policy(policy)

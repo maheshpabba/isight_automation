@@ -24,22 +24,12 @@ class LocalUserPolicy:
         return resolve_org_name(self.organization_instance, organization_moid)
 
 
-    def get_organization(self,organization_name = 'default',moid=None):
-        if moid:
-            return OrganizationOrganizationRelationship(class_id="mo.MoRef",
-                                                        object_type="organization.Organization",
-                                                        moid=moid)
-        odata = {"filter":f"Name eq {organization_name}"}
-        organizations = self.organization_instance.get_organization_organization_list(**odata)
-        if organizations.results and len(organizations.results) > 0:
-            moid = organizations.results[0].moid
-        else:
-            logging.error("No organization was found with given name")
+    def get_organization(self, organization_name='default', moid=None):
+        from Python.intersight_base import resolve_org_moid
+        resolved_moid = resolve_org_moid(self.organization_instance, moid or organization_name)
         return OrganizationOrganizationRelationship(class_id="mo.MoRef",
                                                     object_type="organization.Organization",
-                                                    moid=moid)
-
-
+                                                    moid=resolved_moid)
     def get_local_user_policy_default_values(self):
         defaults = DefaultsLoader.get_defaults('policies', 'localuserpolicy')
         if defaults and "others" in defaults:

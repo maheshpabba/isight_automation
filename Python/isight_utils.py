@@ -17,8 +17,6 @@ from intersight.model.kvm_session import KvmSession
 from intersight.model.kvm_policy import KvmPolicy
 from .intersight_base import IntersightBase
 
-# Configure logging
-logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 

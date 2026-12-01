@@ -20,22 +20,12 @@ class IPPool:
         return resolve_org_name(self.organization_instance, organization_moid)
 
 
-    def get_organization(self,organization_name = 'default',moid=None):
-        if moid:
-            return OrganizationOrganizationRelationship(class_id="mo.MoRef",
-                                                        object_type="organization.Organization",
-                                                        moid=moid)
-        odata = {"filter":f"Name eq {organization_name}"}
-        organizations = self.organization_instance.get_organization_organization_list(**odata)
-        if organizations.results and len(organizations.results) > 0:
-            moid = organizations.results[0].moid
-        else:
-            print("No organization was found with given name")
-            sys.exit(1)
+    def get_organization(self, organization_name='default', moid=None):
+        from Python.intersight_base import resolve_org_moid
+        resolved_moid = resolve_org_moid(self.organization_instance, moid or organization_name)
         return OrganizationOrganizationRelationship(class_id="mo.MoRef",
                                                     object_type="organization.Organization",
-                                                    moid=moid)
-
+                                                    moid=resolved_moid)
     def get_ip_pool(self, pool_name, return_obj=False):
         try:
             odata = {"filter": f"Name eq '{pool_name}'"}
@@ -49,7 +39,7 @@ class IPPool:
                         "description": ip_pool.description,
                         "organization": ip_pool.organization.moid if ip_pool.organization else None,
                         "others": {
-                            "ipv4_block": [{"_from": b._from, "size": b.size} for b in getattr(ip_pool, "ip_v4_blocks", [])],
+                            "ipv4_blocks": [{"from": b._from, "size": b.size} for b in getattr(ip_pool, "ip_v4_blocks", [])],
                             "ipv4_config": {
                                 "gateway": getattr(ip_pool.ip_v4_config, "gateway", None),
                                 "netmask": getattr(ip_pool.ip_v4_config, "netmask", None),
@@ -76,9 +66,9 @@ class IPPool:
         description = pool_dict.get('description')
         organization_moid = pool_dict.get('organization') or 'default'
         others = pool_dict.get('others', {})
-        ipv4_blocks = others.get('ipv4_block') or [{"_from": "10.108.190.11", "size": 10}]
+        ipv4_blocks = others.get('ipv4_blocks') or [{"from": "10.108.190.11", "size": 10}]
         ipv4_config = others.get('ipv4_config') or {"gateway": "10.108.190.1", "netmask": "255.255.255.0", "primary_dns": "10.108.190.100"}
-        ipv4_block_objs = [IppoolIpV4Block(_from=block["_from"], size=block["size"]) for block in ipv4_blocks]
+        ipv4_block_objs = [IppoolIpV4Block(_from=block["from"], size=block["size"]) for block in ipv4_blocks]
         ipv4_config_obj = IppoolIpV4Config(**ipv4_config)
         ip_pool = IppoolPool(name=name,
                             description=description,
@@ -103,8 +93,9 @@ class IPPool:
             if pool_dict.get('description'):
                 obj.description = pool_dict['description']
             others = pool_dict.get('others', {})
-            if others.get('ipv4_blocks'):
-                obj.ip_v4_blocks = [IppoolIpV4Block(_from=b["_from"], size=b["size"]) for b in others['ipv4_blocks']]
+            ipv4_blocks = others.get('ipv4_blocks')
+            if ipv4_blocks:
+                obj.ip_v4_blocks = [IppoolIpV4Block(_from=b["from"], size=b["size"]) for b in ipv4_blocks]
             if others.get('ipv4_config'):
                 obj.ip_v4_config = IppoolIpV4Config(**others['ipv4_config'])
             updated = self.ippool_instance.update_ippool_pool(pool_moid, obj)
@@ -132,7 +123,7 @@ class IPPool:
     def get_ip_pool_default_values(self):
         defaults = DefaultsLoader.get_defaults('pools', 'ip_pool')
         return defaults.get('others', {}) if defaults else {
-            "ipv4_block": [{"_from": "10.0.0.1", "to": "10.0.0.10", "size": 10}],
+            "ipv4_blocks": [{"from": "10.0.0.1", "to": "10.0.0.10", "size": 10}],
             "ipv4_config": {"gateway": "10.0.0.1", "netmask": "255.255.255.0", "primary_dns": "8.8.8.8", "secondary_dns": "8.8.4.4"}
         }
 

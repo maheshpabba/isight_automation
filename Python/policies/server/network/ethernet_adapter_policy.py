@@ -26,28 +26,11 @@ class EthernetAdapterPolicy:
         return resolve_org_name(self.organization_instance, organization_moid)
 
     def get_organization(self, organization_name='default', moid=None):
-        """Get organization relationship object"""
-        if moid:
-            return OrganizationOrganizationRelationship(
-                class_id="mo.MoRef",
-                object_type="organization.Organization",
-                moid=moid
-            )
-        
-        odata = {"filter": f"Name eq '{organization_name}'"}
-        organizations = self.organization_instance.get_organization_organization_list(**odata)
-        if organizations.results and len(organizations.results) > 0:
-            moid = organizations.results[0].moid
-        else:
-            logging.error("No organization was found with given name")
-            return None
-            
-        return OrganizationOrganizationRelationship(
-            class_id="mo.MoRef",
-            object_type="organization.Organization",
-            moid=moid
-        )
-
+        from Python.intersight_base import resolve_org_moid
+        resolved_moid = resolve_org_moid(self.organization_instance, moid or organization_name)
+        return OrganizationOrganizationRelationship(class_id="mo.MoRef",
+                                                    object_type="organization.Organization",
+                                                    moid=resolved_moid)
     def get_ethernet_adapter_policy_default_values(self):
         """Load default values for Ethernet Adapter Policy"""
         defaults = None
@@ -203,7 +186,13 @@ class EthernetAdapterPolicy:
             
             rss_hash_settings = VnicRssHashSettings(
                 ipv4_hash=merged_dict.get("rss_hash_settings", {}).get("ipv4_hash", True),
-                tcp_ipv4_hash=merged_dict.get("rss_hash_settings", {}).get("tcp_ipv4_hash", True)
+                ipv6_hash=merged_dict.get("rss_hash_settings", {}).get("ipv6_hash", True),
+                ipv6_ext_hash=merged_dict.get("rss_hash_settings", {}).get("ipv6_ext_hash", False),
+                tcp_ipv4_hash=merged_dict.get("rss_hash_settings", {}).get("tcp_ipv4_hash", True),
+                tcp_ipv6_hash=merged_dict.get("rss_hash_settings", {}).get("tcp_ipv6_hash", True),
+                tcp_ipv6_ext_hash=merged_dict.get("rss_hash_settings", {}).get("tcp_ipv6_ext_hash", False),
+                udp_ipv4_hash=merged_dict.get("rss_hash_settings", {}).get("udp_ipv4_hash", False),
+                udp_ipv6_hash=merged_dict.get("rss_hash_settings", {}).get("udp_ipv6_hash", False)
             ) if merged_dict.get("rss_hash_settings") else None
             
             rx_queue_settings = VnicEthRxQueueSettings(
@@ -235,6 +224,8 @@ class EthernetAdapterPolicy:
                 advanced_filter=merged_dict.get("advanced_filter", True),
                 arfs_settings=arfs_settings,
                 completion_queue_settings=completion_queue_settings,
+                geneve_enabled=merged_dict.get("geneve_enabled", False),
+                interrupt_scaling=merged_dict.get("interrupt_scaling", True),
                 interrupt_settings=interrupt_settings,
                 nvgre_settings=nvgre_settings,
                 ptp_settings=ptp_settings,
@@ -244,6 +235,7 @@ class EthernetAdapterPolicy:
                 rx_queue_settings=rx_queue_settings,
                 tcp_offload_settings=tcp_offload_settings,
                 tx_queue_settings=tx_queue_settings,
+                uplink_failback_timeout=merged_dict.get("uplink_failback_timeout", 5),
                 vxlan_settings=vxlan_settings
             )
             

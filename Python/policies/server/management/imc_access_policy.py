@@ -24,22 +24,12 @@ class IMCAccessPolicy:
         return resolve_org_name(self.organization_instance, organization_moid)
 
 
-    def get_organization(self,organization_name = 'default',moid=None):
-        if moid:
-            return OrganizationOrganizationRelationship(class_id="mo.MoRef",
-                                                        object_type="organization.Organization",
-                                                        moid=moid)
-        odata = {"filter":f"Name eq {organization_name}"}
-        organizations = self.organization_instance.get_organization_organization_list(**odata)
-        if organizations.results and len(organizations.results) > 0:
-            moid = organizations.results[0].moid
-        else:
-            logging.error("No organization was found with given name")
+    def get_organization(self, organization_name='default', moid=None):
+        from Python.intersight_base import resolve_org_moid
+        resolved_moid = resolve_org_moid(self.organization_instance, moid or organization_name)
         return OrganizationOrganizationRelationship(class_id="mo.MoRef",
                                                     object_type="organization.Organization",
-                                                    moid=moid)
-
-
+                                                    moid=resolved_moid)
     def get_imc_access_policy_default_values(self):
         defaults = DefaultsLoader.get_defaults('policies', 'imcaccesspolicy')
         if defaults and "others" in defaults:
@@ -134,8 +124,8 @@ class IMCAccessPolicy:
                     
                 if inband_vlan is not None:
                     access_policy.inband_vlan = inband_vlan
-                    # Resolve IP pool name to MOID
-                    inband_ippool_name = policy_dict.get("inband_ippool_moid", defaults.get("inband_ippool_moid", None))
+                    # Resolve IP pool name to MOID (config.json field: "inband_ippool")
+                    inband_ippool_name = policy_dict.get("inband_ippool")
                     if inband_ippool_name:
                         inband_ippool_moid = self.resolve_ippool_reference(inband_ippool_name)
                         if inband_ippool_moid:  # Only create reference if resolution succeeded

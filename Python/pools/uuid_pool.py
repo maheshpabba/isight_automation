@@ -12,30 +12,18 @@ class UUIDPool:
     def __init__(self, client):
         self.uuidpool_instance = uuidpool_api.UuidpoolApi(client)
         self.organization_instance = organization_api.OrganizationApi(client)
-        self.organization = self.get_organization()
 
 
     def get_org_name_by_moid(self, organization_moid):
         from Python.intersight_base import resolve_org_name
         return resolve_org_name(self.organization_instance, organization_moid)
 
-    def get_organization(self, organization_name='default',moid=None):
-        if moid:
-            return OrganizationOrganizationRelationship(class_id="mo.MoRef",
-                                                        object_type="organization.Organization",
-                                                        moid=moid)
-        odata = {"filter": f"Name eq {organization_name}"}
-        organizations = self.organization_instance.get_organization_organization_list(**odata)
-        if organizations.results and len(organizations.results) > 0:
-            moid = organizations.results[0].moid
-        else:
-            logging.error("No organization was found with given name")
-            sys.exit(1)
+    def get_organization(self, organization_name='default', moid=None):
+        from Python.intersight_base import resolve_org_moid
+        resolved_moid = resolve_org_moid(self.organization_instance, moid or organization_name)
         return OrganizationOrganizationRelationship(class_id="mo.MoRef",
                                                     object_type="organization.Organization",
-                                                    moid=moid)
-
-
+                                                    moid=resolved_moid)
     def get_uuid_pool(self, pool_name, return_obj=False):
         try:
             odata = {"filter": f"Name eq '{pool_name}'"}
@@ -50,7 +38,7 @@ class UUIDPool:
                         "organization": self.get_org_name_by_moid(uuid_pool.organization.moid) if uuid_pool.organization else None,
                         "others": {
                             "prefix": uuid_pool.prefix,
-                            "uuid_blocks": [{"_from": b._from, "size": b.size, "to": b.to} for b in getattr(uuid_pool, "uuid_suffix_blocks", [])]
+                            "uuid_blocks": [{"from": b._from, "size": b.size, "to": b.to} for b in getattr(uuid_pool, "uuid_suffix_blocks", [])]
                         }
                     }
                 else:
@@ -73,12 +61,13 @@ class UUIDPool:
         prefix = others.get('prefix') or 'aabbccdd-1234-5678'
         # Valid _from: 4 hex - 12 hex
         default_from = '1abc-123456789abc'
-        uuid_blocks = others.get('uuid_blocks') or [{"_from": default_from, "size": 100}]
-        # Ensure _from is valid for all blocks
+        uuid_blocks = others.get('uuid_blocks') or [{"from": default_from, "size": 100}]
+        # Ensure a valid from-value is set for all blocks
         for block in uuid_blocks:
-            if not block.get('_from') or not isinstance(block['_from'], str) or not block['_from'].strip():
-                block['_from'] = default_from
-        uuid_block_objs = [UuidpoolUuidBlock(_from=block["_from"], size=block["size"]) for block in uuid_blocks]
+            value = block.get('from')
+            if not value or not isinstance(value, str) or not value.strip():
+                block['from'] = default_from
+        uuid_block_objs = [UuidpoolUuidBlock(_from=block["from"], size=block["size"]) for block in uuid_blocks]
         uuid_pool = UuidpoolPool(
             name=name,
             description=description,
@@ -105,7 +94,7 @@ class UUIDPool:
             if others.get('prefix'):
                 obj.prefix = others['prefix']
             if others.get('uuid_blocks'):
-                obj.uuid_suffix_blocks = [UuidpoolUuidBlock(_from=b["_from"], size=b["size"]) for b in others['uuid_blocks']]
+                obj.uuid_suffix_blocks = [UuidpoolUuidBlock(_from=b["from"], size=b["size"]) for b in others['uuid_blocks']]
             updated = self.uuidpool_instance.update_uuidpool_pool(pool_moid, obj)
             logging.info(f"UUID pool '{pool_dict.get('name', pool_moid)}' updated successfully.")
             return updated
@@ -152,7 +141,7 @@ class UUIDPool:
                     "organization_moid": uuid_pool.organization.moid if uuid_pool.organization else None,
                     "others": {
                         "prefix": uuid_pool.prefix,
-                        "uuid_blocks": [{"_from": b._from, "size": b.size,"to":b.to} for b in getattr(uuid_pool, "uuid_suffix_blocks", [])]
+                        "uuid_blocks": [{"from": b._from, "size": b.size,"to":b.to} for b in getattr(uuid_pool, "uuid_suffix_blocks", [])]
                     }
                 })
             return out

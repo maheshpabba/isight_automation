@@ -19,24 +19,11 @@ class StoragePolicy:
         return resolve_org_name(self.organization_instance, organization_moid)
 
     def get_organization(self, organization_name='default', moid=None):
-        """
-        Get organization relationship object by name or moid
-        """
-        if moid:
-            return OrganizationOrganizationRelationship(class_id="mo.MoRef",
-                                                        object_type="organization.Organization",
-                                                        moid=moid)
-        odata = {"filter": f"Name eq '{organization_name}'"}
-        organizations = self.organization_instance.get_organization_organization_list(**odata)
-        if organizations.results and len(organizations.results) > 0:
-            moid = organizations.results[0].moid
-        else:
-            logging.error("No organization was found with the given name")
-            return None
+        from Python.intersight_base import resolve_org_moid
+        resolved_moid = resolve_org_moid(self.organization_instance, moid or organization_name)
         return OrganizationOrganizationRelationship(class_id="mo.MoRef",
                                                     object_type="organization.Organization",
-                                                    moid=moid)
-
+                                                    moid=resolved_moid)
     def get_storage_policy_default_values(self):
         """
         Get default values for storage policy from defaults loader
@@ -57,6 +44,7 @@ class StoragePolicy:
         """
         try:
             defaults = self.get_storage_policy_default_values()
+            others = policy_dict.get('others', {})
             organization = self.get_organization(moid=policy_dict.get('organization')) if policy_dict.get('organization') else self.get_organization()
             
             if not organization:
@@ -72,16 +60,16 @@ class StoragePolicy:
             }
             
             # Set default drive mode
-            if policy_dict.get('default_drive_mode'):
-                storage_config['default_drive_mode'] = policy_dict['default_drive_mode']
+            if policy_dict.get('default_drive_mode') or others.get('default_drive_mode'):
+                storage_config['default_drive_mode'] = policy_dict.get('default_drive_mode') or others.get('default_drive_mode')
             elif defaults.get('default_drive_mode'):
                 storage_config['default_drive_mode'] = defaults['default_drive_mode']
             else:
                 storage_config['default_drive_mode'] = "RAID0"  # Default fallback
             
             # Configure M.2 Virtual Drive
-            if policy_dict.get('m2_virtual_drive') or defaults.get('m2_virtual_drive'):
-                m2_config = policy_dict.get('m2_virtual_drive', defaults.get('m2_virtual_drive', {}))
+            if policy_dict.get('m2_virtual_drive') or others.get('m2_virtual_drive') or defaults.get('m2_virtual_drive'):
+                m2_config = policy_dict.get('m2_virtual_drive') or others.get('m2_virtual_drive') or defaults.get('m2_virtual_drive', {})
                 m2_virtual_drive = StorageM2VirtualDriveConfig(
                     enable=m2_config.get('enable', True),
                     controller_slot=m2_config.get('controller_slot', "MSTOR-RAID-1")
@@ -89,8 +77,8 @@ class StoragePolicy:
                 storage_config['m2_virtual_drive'] = m2_virtual_drive
             
             # Configure RAID0 Drive
-            if policy_dict.get('raid0_drive') or defaults.get('raid0_drive'):
-                raid0_config = policy_dict.get('raid0_drive', defaults.get('raid0_drive', {}))
+            if policy_dict.get('raid0_drive') or others.get('raid0_drive') or defaults.get('raid0_drive'):
+                raid0_config = policy_dict.get('raid0_drive') or others.get('raid0_drive') or defaults.get('raid0_drive', {})
                 
                 # Configure virtual drive policy for RAID0
                 vd_policy_config = raid0_config.get('virtual_drive_policy', {})
@@ -109,10 +97,10 @@ class StoragePolicy:
             
             # Configure additional storage options
             storage_options = {
-                'unused_disks_state': policy_dict.get('unused_disks_state', defaults.get('unused_disks_state')),
-                'use_jbod_for_vd_creation': policy_dict.get('use_jbod_for_vd_creation', defaults.get('use_jbod_for_vd_creation')),
-                'global_hot_spares': policy_dict.get('global_hot_spares', defaults.get('global_hot_spares')),
-                'secure_jbods': policy_dict.get('secure_jbods', defaults.get('secure_jbods'))
+                'unused_disks_state': policy_dict.get('unused_disks_state', others.get('unused_disks_state', defaults.get('unused_disks_state'))),
+                'use_jbod_for_vd_creation': policy_dict.get('use_jbod_for_vd_creation', others.get('use_jbod_for_vd_creation', defaults.get('use_jbod_for_vd_creation'))),
+                'global_hot_spares': policy_dict.get('global_hot_spares', others.get('global_hot_spares', defaults.get('global_hot_spares'))),
+                'secure_jbods': policy_dict.get('secure_jbods', others.get('secure_jbods', defaults.get('secure_jbods')))
             }
             
             # Add non-None options to config
@@ -122,9 +110,9 @@ class StoragePolicy:
             
             # Configure NVME slots if provided
             nvme_slots = {
-                'controller_attached_nvme_slots': policy_dict.get('controller_attached_nvme_slots'),
-                'direct_attached_nvme_slots': policy_dict.get('direct_attached_nvme_slots'),
-                'raid_attached_nvme_slots': policy_dict.get('raid_attached_nvme_slots')
+                'controller_attached_nvme_slots': policy_dict.get('controller_attached_nvme_slots', others.get('controller_attached_nvme_slots')),
+                'direct_attached_nvme_slots': policy_dict.get('direct_attached_nvme_slots', others.get('direct_attached_nvme_slots')),
+                'raid_attached_nvme_slots': policy_dict.get('raid_attached_nvme_slots', others.get('raid_attached_nvme_slots'))
             }
             
             for key, value in nvme_slots.items():

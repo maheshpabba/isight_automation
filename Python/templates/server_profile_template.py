@@ -23,7 +23,7 @@ class ServerProfileTemplateManager:
             # Map policy types to their corresponding API modules
             from intersight.api import (
                 bios_api, boot_api, vmedia_api, access_api, 
-                iam_api, vnic_api, storage_api
+                iam_api, vnic_api, storage_api, kvm_api, power_api, thermal_api
             )
             
             api_mapping = {
@@ -33,7 +33,10 @@ class ServerProfileTemplateManager:
                 'imc_access_policy': (access_api.AccessApi, 'get_access_policy_list'),
                 'local_user_policy': (iam_api.IamApi, 'get_iam_end_point_user_policy_list'),
                 'lan_connectivity_policy': (vnic_api.VnicApi, 'get_vnic_lan_connectivity_policy_list'),
-                'storage_policy': (storage_api.StorageApi, 'get_storage_storage_policy_list')
+                'storage_policy': (storage_api.StorageApi, 'get_storage_storage_policy_list'),
+                'kvm_policy': (kvm_api.KvmApi, 'get_kvm_policy_list'),
+                'power_policy': (power_api.PowerApi, 'get_power_policy_list'),
+                'thermal_policy': (thermal_api.ThermalApi, 'get_thermal_policy_list')
             }
             
             if policy_type_mapping in api_mapping:
@@ -206,7 +209,8 @@ class ServerProfileTemplateManager:
             policy_references = []
             policy_fields = [
                 'bios_policy', 'boot_policy', 'vmedia_policy', 'imc_access_policy',
-                'local_user_policy', 'lan_connectivity_policy', 'storage_policy'
+                'local_user_policy', 'lan_connectivity_policy', 'storage_policy',
+                'kvm_policy', 'power_policy', 'thermal_policy'
             ]
             
             for policy_field in policy_fields:
@@ -261,7 +265,10 @@ class ServerProfileTemplateManager:
             'imc_access_policy': 'access.Policy',
             'local_user_policy': 'iam.EndPointUserPolicy',
             'lan_connectivity_policy': 'vnic.LanConnectivityPolicy',
-            'storage_policy': 'storage.StoragePolicy'
+            'storage_policy': 'storage.StoragePolicy',
+            'kvm_policy': 'kvm.Policy',
+            'power_policy': 'power.Policy',
+            'thermal_policy': 'thermal.Policy'
         }
         return policy_type_mapping.get(policy_field, 'policy.AbstractPolicy')
 

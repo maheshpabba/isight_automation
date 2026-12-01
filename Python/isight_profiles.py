@@ -29,6 +29,18 @@ class IntersightProfiles(IntersightBase):
             logging.info("No intersight_profiles section found in config.json.")
             return
 
+        assign = config.get("assign", False)
+        deploy = config.get("deploy", False)
+
+        # Reverse-lookup: server profile name -> server identifier (name/serial/moid),
+        # sourced from node_profile_mapping so config.json doesn't need a duplicate field.
+        server_by_profile_name = {}
+        for node in config.get("node_profile_mapping", {}).values():
+            profile_ref = node.get("profile")
+            server_ref = node.get("server")
+            if profile_ref and server_ref:
+                server_by_profile_name[profile_ref] = server_ref
+
         logging.info("Starting profile deployment...")
         for profile_type, profile_list in profiles_config.items():
             for profile_data in profile_list:
@@ -36,7 +48,8 @@ class IntersightProfiles(IntersightBase):
                 pt = _profile_key(profile_type)
                 try:
                     if "domain" in pt:
-                        existing = DomainProfileManager(self.client).get_domain_profiles(name=profile_name)
+                        # A domain profile creates two switch profiles named "<name>_A"/"<name>_B"
+                        existing = DomainProfileManager(self.client).get_domain_profiles(name=f"{profile_name}_A")
                     elif "chassis" in pt:
                         existing = ChassisProfileManager(self.client).get_chassis_profiles(name=profile_name)
                     else:
@@ -50,10 +63,64 @@ class IntersightProfiles(IntersightBase):
                 profile_data = build_payload(profile_data, "profiles", profile_type)
                 logging.info(f"Creating {profile_type}: {profile_name}")
                 try:
-                    self.create_profile(profile_type, profile_data)
+                    response = self.create_profile(profile_type, profile_data)
+                    if response is True and (assign or deploy):
+                        self._assign_and_deploy(pt, profile_name, profile_data, server_by_profile_name, assign, deploy)
                 except Exception as e:
                     logging.error(f"Error creating {profile_type} '{profile_name}': {e}")
         logging.info("Profile deployment completed.")
+
+    def _assign_and_deploy(self, pt, profile_name, profile_data, server_by_profile_name, assign, deploy):
+        """Attach physical hardware (if assign) and trigger the Deploy action (if deploy)
+        for a profile that was just created. Never touches pre-existing profiles."""
+        try:
+            if "domain" in pt:
+                domain_manager = DomainProfileManager(self.client)
+                for suffix, identifier_key in (("_A", "select_switch_a"), ("_B", "select_switch_b")):
+                    switches = domain_manager.get_domain_profiles(name=f"{profile_name}{suffix}")
+                    if not switches or not switches[0].get("moid"):
+                        logging.warning(f"Could not resolve MOID for switch profile '{profile_name}{suffix}' — skipping assign/deploy.")
+                        continue
+                    switch_moid = switches[0]["moid"]
+                    identifier = profile_data.get(identifier_key)
+                    if assign and identifier:
+                        result = domain_manager.attach_switch_to_profile(switch_moid, identifier)
+                        logging.info(f"Assign switch '{identifier}' to '{profile_name}{suffix}': {result}")
+                    if deploy:
+                        result = domain_manager.deploy_domain_profile(switch_moid)
+                        logging.info(f"Deploy '{profile_name}{suffix}': {result}")
+
+            elif "chassis" in pt:
+                chassis_manager = ChassisProfileManager(self.client)
+                profiles = chassis_manager.get_chassis_profiles(name=profile_name)
+                if not profiles or not profiles[0].get("moid"):
+                    logging.warning(f"Could not resolve MOID for chassis profile '{profile_name}' — skipping assign/deploy.")
+                    return
+                moid = profiles[0]["moid"]
+                identifier = profile_data.get("select_chassis")
+                if assign and identifier:
+                    result = chassis_manager.attach_chassis_to_profile(moid, identifier)
+                    logging.info(f"Assign chassis '{identifier}' to '{profile_name}': {result}")
+                if deploy:
+                    result = chassis_manager.deploy_chassis_profile(moid)
+                    logging.info(f"Deploy '{profile_name}': {result}")
+
+            else:
+                server_manager = ServerProfileManager(self.client)
+                profiles = server_manager.get_server_profiles(name=profile_name)
+                if not profiles or not profiles[0].get("moid"):
+                    logging.warning(f"Could not resolve MOID for server profile '{profile_name}' — skipping assign/deploy.")
+                    return
+                moid = profiles[0]["moid"]
+                identifier = profile_data.get("select_server") or server_by_profile_name.get(profile_name)
+                if assign and identifier:
+                    result = server_manager.attach_server_to_profile(moid, identifier)
+                    logging.info(f"Assign server '{identifier}' to '{profile_name}': {result}")
+                if deploy:
+                    result = server_manager.deploy_server_profile(moid)
+                    logging.info(f"Deploy '{profile_name}': {result}")
+        except Exception as e:
+            logging.error(f"Error during assign/deploy for profile '{profile_name}': {e}")
 
 
     def save_created_profiles(self, created_profiles):

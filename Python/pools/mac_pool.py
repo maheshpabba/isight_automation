@@ -11,27 +11,17 @@ class MACPool:
     def __init__(self, client):
         self.macpool_instance = macpool_api.MacpoolApi(client)
         self.organization_instance = organization_api.OrganizationApi(client)
-        self.organization = self.get_organization()
 
     def get_org_name_by_moid(self, organization_moid):
         from Python.intersight_base import resolve_org_name
         return resolve_org_name(self.organization_instance, organization_moid)
 
-    def get_organization(self, organization_name='default',moid=None):
-        if moid:
-            return OrganizationOrganizationRelationship(class_id="mo.MoRef",
-                                                        object_type="organization.Organization",
-                                                        moid=moid)
-        odata = {"filter": f"Name eq {organization_name}"}
-        organizations = self.organization_instance.get_organization_organization_list(**odata)
-        if organizations.results and len(organizations.results) > 0:
-            moid = organizations.results[0].moid
-        else:
-            logging.error("No organization was found with given name")
+    def get_organization(self, organization_name='default', moid=None):
+        from Python.intersight_base import resolve_org_moid
+        resolved_moid = resolve_org_moid(self.organization_instance, moid or organization_name)
         return OrganizationOrganizationRelationship(class_id="mo.MoRef",
                                                     object_type="organization.Organization",
-                                                    moid=moid)
-
+                                                    moid=resolved_moid)
     def get_mac_pool(self, pool_name, return_obj=False):
         try:
             odata = {"filter": f"Name eq '{pool_name}'"}
@@ -45,7 +35,7 @@ class MACPool:
                         "description": mac_pool.description,
                         "organization": self.get_org_name_by_moid(mac_pool.organization.moid) if mac_pool.organization else None,
                         "others": {
-                            "mac_blocks": [{"_from": b._from, "size": b.size, "to": b.to} for b in getattr(mac_pool, "mac_blocks", [])]
+                            "mac_blocks": [{"from": b._from, "size": b.size, "to": b.to} for b in getattr(mac_pool, "mac_blocks", [])]
                         }
                     }
                 else:
@@ -64,8 +54,8 @@ class MACPool:
         description = pool_dict.get('description')
         organization_moid = pool_dict.get('organization') or 'default'
         others = pool_dict.get('others', {})
-        mac_blocks = others.get('mac_blocks') or [{"_from": "00:25:B5:00:00:00", "size": 256}]
-        mac_block_objs = [MacpoolBlock(_from=block["_from"], size=block["size"]) for block in mac_blocks]
+        mac_blocks = others.get('mac_blocks') or [{"from": "00:25:B5:00:00:00", "size": 256}]
+        mac_block_objs = [MacpoolBlock(_from=block["from"], size=block["size"]) for block in mac_blocks]
         mac_pool = MacpoolPool(
             name=name,
             description=description,
@@ -88,7 +78,7 @@ class MACPool:
                 obj.description = pool_dict['description']
             others = pool_dict.get('others', {})
             if others.get('mac_blocks'):
-                obj.mac_blocks = [MacpoolBlock(_from=b["_from"], size=b["size"]) for b in others['mac_blocks']]
+                obj.mac_blocks = [MacpoolBlock(_from=b["from"], size=b["size"]) for b in others['mac_blocks']]
             updated = self.macpool_instance.update_macpool_pool(pool_moid, obj)
             logging.info(f"MAC pool '{pool_dict.get('name', pool_moid)}' updated successfully.")
             return updated
@@ -114,7 +104,7 @@ class MACPool:
     def get_mac_pool_default_values(self):
         defaults = DefaultsLoader.get_defaults('pools', 'mac_pool')
         return defaults.get('others', {}) if defaults else {
-            "mac_blocks": [{"_from": "00:25:B5:00:00:00", "to": "00:25:B5:00:00:FF", "size": 256}]
+            "mac_blocks": [{"from": "00:25:B5:00:00:00", "to": "00:25:B5:00:00:FF", "size": 256}]
         }
 
     def get_all_mac_pools(self, pool_name=None):
@@ -134,7 +124,7 @@ class MACPool:
                     "organization": self.get_org_name_by_moid(mac_pool.organization.moid) if mac_pool.organization else None,
                     "organization_moid": mac_pool.organization.moid if mac_pool.organization else None,
                     "others": {
-                        "mac_blocks": [{"_from": b._from, "size": b.size,"to":b.to} for b in getattr(mac_pool, "mac_blocks", [])]
+                        "mac_blocks": [{"from": b._from, "size": b.size,"to":b.to} for b in getattr(mac_pool, "mac_blocks", [])]
                     }
                 })
             return out

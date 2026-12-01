@@ -16,22 +16,12 @@ class EthernetQoSPolicy:
         return resolve_org_name(self.organization_instance, organization_moid)
 
 
-    def get_organization(self,organization_name = 'default',moid=None):
-        if moid:
-            return OrganizationOrganizationRelationship(class_id="mo.MoRef",
-                                                        object_type="organization.Organization",
-                                                        moid=moid)
-        odata = {"filter":f"Name eq {organization_name}"}
-        organizations = self.organization_instance.get_organization_organization_list(**odata)
-        if organizations.results and len(organizations.results) > 0:
-            moid = organizations.results[0].moid
-        else:
-            logging.error("No organization was found with given name")
+    def get_organization(self, organization_name='default', moid=None):
+        from Python.intersight_base import resolve_org_moid
+        resolved_moid = resolve_org_moid(self.organization_instance, moid or organization_name)
         return OrganizationOrganizationRelationship(class_id="mo.MoRef",
                                                     object_type="organization.Organization",
-                                                    moid=moid)
-
-
+                                                    moid=resolved_moid)
     def get_ethernet_qos_policy_default_values(self):
         defaults = None
         try:
@@ -45,18 +35,19 @@ class EthernetQoSPolicy:
 
     def create_ethernet_qos_policy(self, policy_dict):
         defaults = self.get_ethernet_qos_policy_default_values()
+        others = policy_dict.get('others', {})
         for k in defaults:
-            if k not in policy_dict or policy_dict[k] is None:
-                policy_dict[k] = defaults[k]
+            if k not in others or others[k] is None:
+                others[k] = defaults[k]
         organization = self.get_organization(moid=policy_dict.get('organization')) if policy_dict.get('organization') else self.get_organization()
         policy = VnicEthQosPolicy(
             name=policy_dict["name"],
             description=policy_dict.get("description", ""),
             organization=organization,
-            priority=policy_dict.get("priority", "Best Effort"),
-            burst=policy_dict.get("burst", 1024),
-            mtu=policy_dict.get("mtu", 1500),
-            trust_host_cos=policy_dict.get("trust_host_cos", True)
+            priority=others.get("priority", "Best Effort"),
+            burst=others.get("burst", 1024),
+            mtu=others.get("mtu", 1500),
+            trust_host_cos=others.get("trust_host_cos", True)
         )
         try:
             resp = self.api_instance.create_vnic_eth_qos_policy(policy)

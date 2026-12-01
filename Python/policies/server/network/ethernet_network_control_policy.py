@@ -14,21 +14,12 @@ class EthernetNetworkControlPolicy:
         return resolve_org_name(self.organization_instance, organization_moid)
 
 
-    def get_organization(self,organization_name = 'default',moid=None):
-        if moid:
-            return OrganizationOrganizationRelationship(class_id="mo.MoRef",
-                                                        object_type="organization.Organization",
-                                                        moid=moid)
-        odata = {"filter":f"Name eq {organization_name}"}
-        organizations = self.organization_instance.get_organization_organization_list(**odata)
-        if organizations.results and len(organizations.results) > 0:
-            moid = organizations.results[0].moid
-        else:
-            logging.error("No organization was found with given name")
+    def get_organization(self, organization_name='default', moid=None):
+        from Python.intersight_base import resolve_org_moid
+        resolved_moid = resolve_org_moid(self.organization_instance, moid or organization_name)
         return OrganizationOrganizationRelationship(class_id="mo.MoRef",
                                                     object_type="organization.Organization",
-                                                    moid=moid)
-
+                                                    moid=resolved_moid)
     def get_eth_network_control_policy_default_values(self):
         defaults = None
         try:
@@ -42,19 +33,20 @@ class EthernetNetworkControlPolicy:
 
     def create_eth_network_control_policy(self, policy_dict):
         defaults = self.get_eth_network_control_policy_default_values()
+        others = policy_dict.get('others', {})
         for k in defaults:
-            if k not in policy_dict or policy_dict[k] is None:
-                policy_dict[k] = defaults[k]
+            if k not in others or others[k] is None:
+                others[k] = defaults[k]
         organization = self.get_organization(moid=policy_dict.get('organization')) if policy_dict.get('organization') else self.get_organization()
-        lldp_settings = FabricLldpSettings(**policy_dict.get('lldp_settings', {})) if policy_dict.get('lldp_settings') else None
+        lldp_settings = FabricLldpSettings(**others.get('lldp_settings', {})) if others.get('lldp_settings') else None
         policy = FabricEthNetworkControlPolicy(
             name=policy_dict["name"],
             description=policy_dict.get("description", ""),
             organization=organization,
-            forge_mac=policy_dict.get("forge_mac", "allow"),
-            mac_registration_mode=policy_dict.get("mac_registration_mode", "nativeVlanOnly"),
-            cdp_enabled=policy_dict.get("cdp_enabled", True),
-            uplink_fail_action=policy_dict.get("uplink_fail_action", "linkDown"),
+            forge_mac=others.get("forge_mac", "allow"),
+            mac_registration_mode=others.get("mac_registration_mode", "nativeVlanOnly"),
+            cdp_enabled=others.get("cdp_enabled", True),
+            uplink_fail_action=others.get("uplink_fail_action", "linkDown"),
             lldp_settings=lldp_settings
         )
         try:

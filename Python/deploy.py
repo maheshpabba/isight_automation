@@ -15,7 +15,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 logging.basicConfig(
-    level=logging.INFO,
+    level=logging.DEBUG,  # effective level is set in main() from config.json
     format="%(asctime)s  %(levelname)-8s  %(message)s",
     datefmt="%Y-%m-%d %H:%M:%S",
 )
@@ -29,6 +29,8 @@ from Python.isight_profiles import IntersightProfiles
 
 def main():
     config = load_config()
+    log_level = getattr(logging, config.get("log_level", "INFO").upper(), logging.INFO)
+    logging.getLogger().setLevel(log_level)
 
     if config.get("deploy_pools", False):
         logging.info("=== Deploying Pools ===")

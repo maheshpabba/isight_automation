@@ -558,12 +558,19 @@ class IsightGatherDetails(IntersightBase):
 
 if __name__ == "__main__":
     import sys
+    import json as _json
 
     logging.basicConfig(
-        level=logging.INFO,
+        level=logging.DEBUG,  # effective level set below from config.json
         format="%(asctime)s [%(levelname)s] %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S",
     )
+
+    try:
+        _cfg = _json.load(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config.json")))
+        logging.getLogger().setLevel(getattr(logging, _cfg.get("log_level", "INFO").upper(), logging.INFO))
+    except Exception:
+        pass
 
     gatherer = IsightGatherDetails()
     result = gatherer.run()

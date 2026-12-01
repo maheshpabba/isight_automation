@@ -18,21 +18,12 @@ class Thermal_Policy:
         return resolve_org_name(self.organization_instance, organization_moid)
 
 
-    def get_organization(self,organization_name = 'default',moid=None):
-        if moid:
-            return OrganizationOrganizationRelationship(class_id="mo.MoRef",
-                                                        object_type="organization.Organization",
-                                                        moid=moid)
-        odata = {"filter":f"Name eq {organization_name}"}
-        organizations = self.organization_instance.get_organization_organization_list(**odata)
-        if organizations.results and len(organizations.results) > 0:
-            moid = organizations.results[0].moid
-        else:
-            logging.error("No organization was found with given name")
+    def get_organization(self, organization_name='default', moid=None):
+        from Python.intersight_base import resolve_org_moid
+        resolved_moid = resolve_org_moid(self.organization_instance, moid or organization_name)
         return OrganizationOrganizationRelationship(class_id="mo.MoRef",
                                                     object_type="organization.Organization",
-                                                    moid=moid)
-
+                                                    moid=resolved_moid)
     def get_thermal_policy(self, thermal_policy_name):
         odata = {"filter": f"Name eq '{thermal_policy_name}'"}
         thermal_policies = self.api_instance.get_thermal_policy_list(**odata)
@@ -55,7 +46,7 @@ class Thermal_Policy:
     def create_thermal_policy_reference(self, thermal_policy_moid):
         return PolicyAbstractPolicyRelationship(class_id="mo.MoRef",
                                                 moid=thermal_policy_moid,
-                                                object_type="thermal.ThermalPolicy")
+                                                object_type="thermal.Policy")
 
     def get_thermal_policy_default_values(self):
         # Fetch defaults from values.yaml using DefaultsLoader

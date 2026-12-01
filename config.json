@@ -4,6 +4,7 @@
     "endpoint": "https://intersight.com",
     "api_uri": "https://intersight.com/api/v1",
     "validate_certs": false,
+    "log_level": "INFO",
     "proxy": {
         "http_proxy": "",
         "https_proxy": "",
@@ -101,7 +102,7 @@
                 "name": "Auto-IMCAccessPolicy",
                 "description": "Auto imc access policy",
                 "organization": "default",
-                "inband_vlan": "111",
+                "inband_vlan": 111,
                 "inband_ippool": "Auto-IPPool-IBP",
                 "others": {
                     "access_type": {
@@ -143,12 +144,10 @@
                         "enforce_strong_password": false,
                         "force_send_password": false
                     },
-                    "local_users": [
-                        {
-                            "username": "aipodadmin",
-                            "password": "Cisco.123"
-                        }
-                    ]
+                    "local_users": {
+                        "username": "aipodadmin",
+                        "password": "Cisco.123"
+                    }
                 }
             }
         ],

@@ -3,11 +3,12 @@ import sys
 import time
 import random
 import intersight
-from intersight.api import fabric_api, organization_api
+from intersight.api import fabric_api, organization_api, network_api
 from intersight.model.organization_organization_relationship import OrganizationOrganizationRelationship
 from intersight.model.fabric_switch_profile import FabricSwitchProfile
 from intersight.model.fabric_switch_cluster_profile import FabricSwitchClusterProfile
 from intersight.model.fabric_switch_cluster_profile_relationship import FabricSwitchClusterProfileRelationship
+from intersight.model.network_element_relationship import NetworkElementRelationship
 from intersight.model.policy_abstract_policy_relationship import PolicyAbstractPolicyRelationship
 
 class DomainProfileManager:
@@ -16,17 +17,12 @@ class DomainProfileManager:
         self.api_instance = fabric_api.FabricApi(api_client)
         self.organization_instance = organization_api.OrganizationApi(api_client)
 
-    def get_organization(self, organization_name='default'):
-        odata = {"filter": f"Name eq '{organization_name}'"}
-        organizations = self.organization_instance.get_organization_organization_list(**odata)
-        if organizations.results and len(organizations.results) > 0:
-            moid = organizations.results[0].moid
-        else:
-            logging.error("No organization was found with the given name")
-            sys.exit(1)
+    def get_organization(self, organization_name='default', moid=None):
+        from Python.intersight_base import resolve_org_moid
+        resolved_moid = resolve_org_moid(self.organization_instance, moid or organization_name)
         return OrganizationOrganizationRelationship(class_id="mo.MoRef",
                                                     object_type="organization.Organization",
-                                                    moid=moid)
+                                                    moid=resolved_moid)
 
     def create_policy_reference(self, policy_moid, obj_type):
         return PolicyAbstractPolicyRelationship(moid=policy_moid,
@@ -35,42 +31,21 @@ class DomainProfileManager:
 
     def create_domain_profile(self, profile_data):
         """
-        Create a domain profile using data from asbuilt.json structure
+        Create a domain profile: a switch cluster profile plus a pair of switch
+        profiles (Fabric Interconnect A and B) attached to that cluster.
         """
         try:
             # Extract basic information
             name = profile_data.get("name", "sample_domain_profile_1")
             description = profile_data.get("description", "")
-            organization_moid = profile_data.get("organization")
-            
-            # Get organization reference
-            if organization_moid:
-                organization = OrganizationOrganizationRelationship(
-                    class_id="mo.MoRef",
-                    object_type="organization.Organization", 
-                    moid=organization_moid
-                )
-            else:
-                organization = self.get_organization()
-            
+
             # Handle policy bucket and other configuration
             others = profile_data.get("others", {})
             policy_bucket = others.get("policy_bucket", [])
-            
-            # Build domain profile configuration
-            domain_profile_config = {
-                "name": name,
-                "description": description
-            }
-            
-            # Note: fabric.SwitchProfile does NOT have an organization property
-            # Organization is only used for FabricSwitchClusterProfile
-            # Also, class_id and object_type are automatically set by the model
-            
-            # Add policy bucket if provided
-            if policy_bucket:
-                domain_profile_config["policy_bucket"] = policy_bucket
-            
+
+            # Note: fabric.SwitchProfile does NOT have an organization property.
+            # Organization is only used for FabricSwitchClusterProfile.
+
             # Handle switch cluster profile - REQUIRED for domain profiles
             switch_cluster_profile_moid = profile_data.get("switch_cluster_profile") or profile_data.get("select_domain")
             cluster_moid = None
@@ -95,7 +70,7 @@ class DomainProfileManager:
                 cluster_data = {
                     'name': cluster_name,
                     'description': f"Auto-created cluster profile for {name}",
-                    'organization': organization_moid or 'default'
+                    'organization': profile_data.get("organization", "default")
                 }
                 
                 cluster_profile = self.create_fabric_switch_cluster_profile(cluster_data)
@@ -108,53 +83,53 @@ class DomainProfileManager:
             # Add the cluster profile reference (required)
             if not cluster_moid or not self._is_moid(cluster_moid):
                 raise Exception(f"Invalid cluster profile MOID: {cluster_moid}")
-            
-            domain_profile_config["switch_cluster_profile"] = FabricSwitchClusterProfileRelationship(
+
+            cluster_relationship = FabricSwitchClusterProfileRelationship(
                 class_id="mo.MoRef",
                 object_type="fabric.SwitchClusterProfile",
                 moid=cluster_moid
             )
-            
+
             logging.debug(f"Cluster profile relationship created with MOID: {cluster_moid}")
-            
-            # Create the domain profile
-            domain_profile = FabricSwitchProfile(**domain_profile_config)
-            
-            # Validate the domain profile object before creation
-            if not hasattr(domain_profile, 'switch_cluster_profile') or not domain_profile.switch_cluster_profile:
-                raise Exception("Domain profile does not have required switch_cluster_profile relationship")
-            
-            # Log the complete configuration for debugging
-            logging.debug(f"Domain profile configuration: {domain_profile_config}")
-            logging.info(f"Creating domain profile '{name}' with cluster profile MOID: {cluster_moid}")
-            
-            api_response = self._create_with_retry(domain_profile, name)
-            
-            if api_response:
-                logging.info(f"Successfully created domain profile: {name}")
-                logging.debug(f"Created domain profile response: {api_response}")
-                
-                # Validate the created profile by checking its MOID
-                if hasattr(api_response, 'moid') and api_response.moid:
-                    logging.info(f"Domain profile MOID: {api_response.moid}")
-                    logging.info(f"🔍 CHECK INTERSIGHT UI: Look for '{name}' under Fabric > Switch Profiles")
-                    
-                    # Try to fetch the profile to confirm it exists
-                    try:
-                        verification = self.api_instance.get_fabric_switch_profile_by_moid(moid=api_response.moid)
-                        if verification:
-                            logging.info(f"✅ Domain profile verified in Intersight: {name}")
-                        else:
-                            logging.warning(f"⚠️ Domain profile created but verification failed: {name}")
-                    except Exception as verify_error:
-                        logging.warning(f"⚠️ Could not verify domain profile creation: {verify_error}")
-                else:
-                    logging.warning(f"⚠️ Domain profile created but no MOID returned: {name}")
-                
-                return api_response
-            else:
-                raise Exception("Domain profile creation returned None response")
-            
+
+            # A domain is a pair of switch profiles (Fabric Interconnect A and B)
+            # attached to the same switch cluster profile.
+            switch_results = {}
+            for switch_id in ("A", "B"):
+                switch_profile_config = {
+                    "name": f"{name}_{switch_id}",
+                    "description": description or f"Switch {switch_id} profile for {name}",
+                    "switch_id": switch_id,
+                    "switch_cluster_profile": cluster_relationship
+                }
+                if policy_bucket:
+                    switch_profile_config["policy_bucket"] = policy_bucket
+
+                select_switch = profile_data.get(f"select_switch_{switch_id.lower()}")
+                if select_switch:
+                    switch_moid = self._resolve_network_element_reference(select_switch, switch_id)
+                    if switch_moid:
+                        switch_profile_config["assigned_switch"] = NetworkElementRelationship(
+                            class_id="mo.MoRef",
+                            object_type="network.Element",
+                            moid=switch_moid
+                        )
+                    else:
+                        logging.warning(f"Fabric Interconnect '{select_switch}' not found for switch {switch_id} — creating profile unassigned")
+
+                switch_profile = FabricSwitchProfile(**switch_profile_config)
+                logging.info(f"Creating switch profile '{switch_profile_config['name']}' (switch {switch_id}) under cluster MOID: {cluster_moid}")
+                api_response = self._create_with_retry(switch_profile, switch_profile_config['name'])
+
+                if not api_response or not getattr(api_response, 'moid', None):
+                    raise Exception(f"Switch profile creation for switch {switch_id} returned no MOID")
+
+                switch_results[switch_id] = api_response
+                logging.info(f"Created switch profile '{switch_profile_config['name']}' — MOID: {api_response.moid}")
+
+            logging.info(f"Successfully created domain profile '{name}' (cluster MOID: {cluster_moid}, switch A: {switch_results['A'].moid}, switch B: {switch_results['B'].moid})")
+            return True
+
         except intersight.ApiException as e:
             error_msg = f"Intersight API error creating Domain Profile '{name}': {e}"
             logging.error(error_msg)
@@ -176,6 +151,7 @@ class DomainProfileManager:
                 d = item.to_dict() if hasattr(item, 'to_dict') else item
                 result.append({
                     'name': d.get('name'),
+                    'moid': d.get('moid'),
                     'organization': d.get('organization', {}).get('name') if isinstance(d.get('organization'), dict) else d.get('organization'),
                     'description': d.get('description'),
                     'others': {'policy_bucket': d.get('policy_bucket')} if 'policy_bucket' in d else {}
@@ -188,6 +164,51 @@ class DomainProfileManager:
     def _is_moid(self, value):
         """Check if a value looks like a MOID (24 character hex string)."""
         return isinstance(value, str) and len(value) == 24 and all(c in '0123456789abcdef' for c in value.lower())
+
+    def _resolve_network_element_reference(self, identifier, switch_id=None):
+        """Resolve a Fabric Interconnect name/serial/moid to its MOID."""
+        if self._is_moid(identifier):
+            return identifier
+        try:
+            network_instance = network_api.NetworkApi(self.api_client)
+            for field in ("Name", "Serial"):
+                odata = {"filter": f"{field} eq '{identifier}'"}
+                response = network_instance.get_network_element_list(**odata)
+                if response.results:
+                    return response.results[0].moid
+            logging.warning(f"Fabric Interconnect '{identifier}' not found by name or serial")
+            return None
+        except Exception as e:
+            logging.error(f"Error resolving Fabric Interconnect '{identifier}': {e}")
+            return None
+
+    def attach_switch_to_profile(self, switch_profile_moid, switch_identifier):
+        """Attach a physical Fabric Interconnect to an existing switch profile."""
+        try:
+            switch_moid = self._resolve_network_element_reference(switch_identifier)
+            if not switch_moid:
+                return {"error": f"Fabric Interconnect '{switch_identifier}' not found"}
+
+            domain_profile = FabricSwitchProfile()
+            domain_profile.assigned_switch = NetworkElementRelationship(
+                class_id="mo.MoRef",
+                object_type="network.Element",
+                moid=switch_moid
+            )
+            self.api_instance.patch_fabric_switch_profile(
+                moid=switch_profile_moid,
+                fabric_switch_profile=domain_profile
+            )
+            logging.info(f"Successfully attached Fabric Interconnect {switch_moid} to Switch Profile: {switch_profile_moid}")
+            return True
+        except intersight.ApiException as e:
+            error_msg = f"Intersight API error attaching switch to Switch Profile '{switch_profile_moid}': {e}"
+            logging.error(error_msg)
+            return {"error": error_msg, "details": str(e)}
+        except Exception as e:
+            error_msg = f"Unexpected error attaching switch to Switch Profile '{switch_profile_moid}': {e}"
+            logging.error(error_msg)
+            return {"error": error_msg, "details": str(e)}
 
     def create_fabric_switch_cluster_profile(self, cluster_profile_data):
         """

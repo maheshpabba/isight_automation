@@ -104,15 +104,7 @@ class DomainProfileTemplateManager:
                 return {"error": error_msg}
 
             # Get organization reference
-            organization_moid = template_data.get("organization")
-            if organization_moid:
-                organization = OrganizationOrganizationRelationship(
-                    class_id="mo.MoRef",
-                    object_type="organization.Organization", 
-                    moid=organization_moid
-                )
-            else:
-                organization = self.get_organization()
+            organization = self.get_organization(template_data.get("organization", "default"))
             
             if not organization:
                 error_msg = f"Failed to get organization reference"
@@ -211,7 +203,7 @@ class DomainProfileTemplateManager:
 
     def delete_domain_profile_template(self, moid):
         try:
-            self.api_instance.delete_fabric_switch_profile(moid)
+            self.api_instance.delete_fabric_switch_profile_template(moid)
             logging.debug(f"Deleted Domain Profile Template with Moid: {moid}")
             return True
         except intersight.ApiException as e:
@@ -220,10 +212,10 @@ class DomainProfileTemplateManager:
 
     def update_domain_profile_template(self, moid, **kwargs):
         try:
-            obj = self.api_instance.get_fabric_switch_profile_by_moid(moid)
+            obj = self.api_instance.get_fabric_switch_profile_template_by_moid(moid)
             for key, value in kwargs.items():
                 setattr(obj, key, value)
-            updated = self.api_instance.update_fabric_switch_profile(moid, obj)
+            updated = self.api_instance.update_fabric_switch_profile_template(moid, obj)
             logging.debug(f"Domain Profile Template '{moid}' updated successfully.")
             return updated.to_dict() if hasattr(updated, 'to_dict') else updated
         except intersight.ApiException as e:

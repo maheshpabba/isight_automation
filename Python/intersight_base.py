@@ -6,8 +6,8 @@ import os
 import re
 import json
 import logging
-from .proxy_manager import get_intersight_client
-
+from .authentication import iAuthentication
+import traceback
 # Config and inventory paths relative to this package
 _PKG_DIR = os.path.dirname(os.path.abspath(__file__))
 _REPO_DIR = os.path.dirname(_PKG_DIR)
@@ -18,19 +18,48 @@ _INVENTORY_DIR = os.path.join(_PKG_DIR, "inventory")
 # Populated once by gather_details after the org list is fetched.
 # All policy/pool classes check this before making individual API calls.
 _ORG_NAME_CACHE: dict = {}
+# Reverse of _ORG_NAME_CACHE, plus incremental entries from resolve_org_moid() lookups.
+_ORG_MOID_CACHE: dict = {}
 # MOIDs that returned 404 (Cisco system/platform orgs) — never retry or log them again.
 _UNRESOLVABLE_ORG_MOIDS: set = set()
 
 
 def populate_org_cache(orgs: list) -> None:
-    """Store {moid: name} from the org list so per-policy lookups can skip the API."""
-    global _ORG_NAME_CACHE
+    """Store {moid: name} and {name: moid} from the org list so lookups can skip the API."""
+    global _ORG_NAME_CACHE, _ORG_MOID_CACHE
     _ORG_NAME_CACHE = {o["id"]: o["name"] for o in orgs if "id" in o and "name" in o}
+    _ORG_MOID_CACHE = {o["name"]: o["id"] for o in orgs if "id" in o and "name" in o}
 
 
 def cached_org_name(moid: str):
     """Return org name from cache, or None if the moid was never fetched."""
     return _ORG_NAME_CACHE.get(moid)
+
+
+def _is_moid(value) -> bool:
+    """A moid is a 24-character hex string; anything else is treated as a name."""
+    return isinstance(value, str) and len(value) == 24 and all(c in '0123456789abcdef' for c in value.lower())
+
+
+def resolve_org_moid(org_api_instance, name_or_moid: str = None):
+    """Resolve an organization name to its moid; pass through unchanged if already a moid."""
+    name_or_moid = (name_or_moid or "default").strip()
+    if _is_moid(name_or_moid):
+        return name_or_moid
+    cached = _ORG_MOID_CACHE.get(name_or_moid)
+    if cached:
+        return cached
+    try:
+        odata = {"filter": f"Name eq '{name_or_moid}'"}
+        orgs = org_api_instance.get_organization_organization_list(**odata)
+        if orgs.results:
+            moid = orgs.results[0].moid
+            _ORG_MOID_CACHE[name_or_moid] = moid
+            return moid
+    except Exception as e:
+        logging.error(f"Error resolving organization '{name_or_moid}' to moid: {e}")
+    logging.error(f"No organization found with name '{name_or_moid}'")
+    return None
 
 
 def resolve_org_name(org_api_instance, moid: str):
@@ -99,19 +128,29 @@ def load_config():
         return json.load(f)
 
 
-class IntersightBase:
+class IntersightBase(iAuthentication):
     """Base class for all Intersight classes."""
 
     def __init__(self, deployment=None, endpoint=None):
-        """
-        Args:
-            deployment: ignored, kept for subclass call-site compatibility
-            endpoint: Intersight endpoint URL; falls back to config.json value
-        """
         config = load_config()
         self.endpoint = endpoint or config.get("endpoint", "https://intersight.com")
+
+        # Resolve secret key path relative to config.json if not absolute
+        secret_key = config.get("api_private_key", "").strip()
+        if secret_key and not os.path.isabs(secret_key):
+            secret_key = os.path.join(_REPO_DIR, secret_key)
+
+        proxy_cfg = config.get("proxy", {})
+        proxy = proxy_cfg.get("https_proxy") or proxy_cfg.get("http_proxy") or None
+
+        super().__init__(
+            api_key=config["api_key_id"],
+            api_secret=secret_key,
+            endpoint=self.endpoint,
+            verify_ssl=config.get("validate_certs", True),
+            proxy=proxy,
+        )
         self.asbuilt_data = {}  # placeholder so deploy __call__ methods don't crash
-        self.client = get_intersight_client(self.endpoint)
         logging.info(f"Initialized {self.__class__.__name__}")
 
     def _save_to_file(self, data, filename):
@@ -164,6 +203,7 @@ class IntersightBase:
                     logging.warning(f"API call attempt {attempt + 1} failed after {elapsed:.2f}s: {e}")
                     logging.info(f"Retrying in 2s... ({attempt + 1}/{retries})")
                     time.sleep(2)
+                    logging.info(traceback.print_exc())
                     continue
                 else:
                     logging.error(f"API call failed after {retries + 1} attempts ({elapsed:.2f}s): {e}")
