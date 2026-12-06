@@ -1,5 +1,5 @@
 from .intersight_base import IntersightBase, load_config, build_payload
-from .pools import IPPool, MACPool, UUIDPool
+from .pools import IPPool, MACPool, UUIDPool, WWNNPool, WWPNPool
 import logging
 
 # Maps normalized config key → pool creator method name
@@ -7,6 +7,8 @@ _POOL_DISPATCH = {
     "ippool":   lambda client, data: IPPool(client).create_ip_pool(data),
     "macpool":  lambda client, data: MACPool(client).create_mac_pool(data),
     "uuidpool": lambda client, data: UUIDPool(client).create_uuid_pool(data),
+    "wwnnpool": lambda client, data: WWNNPool(client).create_wwnn_pool(data),
+    "wwpnpool": lambda client, data: WWPNPool(client).create_wwpn_pool(data),
 }
 
 # Existence checks: return True if the pool already exists in Intersight
@@ -14,6 +16,8 @@ _POOL_EXISTS = {
     "ippool":   lambda client, name: bool(IPPool(client).get_ip_pool(name)),
     "macpool":  lambda client, name: bool(MACPool(client).get_mac_pool(name)),
     "uuidpool": lambda client, name: bool(UUIDPool(client).get_uuid_pool(name)),
+    "wwnnpool": lambda client, name: bool(WWNNPool(client).get_wwnn_pool(name)),
+    "wwpnpool": lambda client, name: bool(WWPNPool(client).get_wwpn_pool(name)),
 }
 
 # Maps normalized key → defaults.yaml component name under pools.*
@@ -21,6 +25,8 @@ _POOL_DEFAULTS_KEY = {
     "ippool":   "ip_pool",
     "macpool":  "mac_pool",
     "uuidpool": "uuid_pool",
+    "wwnnpool": "wwnn_pool",
+    "wwpnpool": "wwpn_pool",
 }
 
 def _pool_key(k):
@@ -35,6 +41,8 @@ class IntersightPools(IntersightBase):
             "ip_pools":   IPPool(self.client).get_all_ip_pools(),
             "mac_pools":  MACPool(self.client).get_all_mac_pools(),
             "uuid_pools": UUIDPool(self.client).get_all_uuid_pools(),
+            "wwnn_pools": WWNNPool(self.client).get_all_wwnn_pools(),
+            "wwpn_pools": WWPNPool(self.client).get_all_wwpn_pools(),
         }
 
     def __call__(self, queue=None):
@@ -75,7 +83,8 @@ class IntersightPools(IntersightBase):
         logging.info("Pool deployment completed.")
             
     def get_all_pools(self):
-        logging.info(f"Found {len(self.pools['ip_pools'])} IP pools, {len(self.pools['mac_pools'])} MAC pools, and {len(self.pools['uuid_pools'])} UUID pools.")
+        logging.info(f"Found {len(self.pools['ip_pools'])} IP pools, {len(self.pools['mac_pools'])} MAC pools, {len(self.pools['uuid_pools'])} UUID pools, "
+                     f"{len(self.pools['wwnn_pools'])} WWNN pools, and {len(self.pools['wwpn_pools'])} WWPN pools.")
         return self.pools
         
     def create_pool(self, pool_type, pool_data):

@@ -85,6 +85,141 @@ policies:
           name: CIMC-Mapped-ISO
           subtype: cimc-mapped-dvd
           enabled: true
+  bootpolicy_san:
+    name: BootPolicy-SAN
+    description: Orbis Boot policy for SAN boot (FC vHBA targets)
+    organization: default
+    others:
+      boot_devices:
+        - class_id: boot.VirtualMedia
+          object_type: boot.VirtualMedia
+          name: KVM-Mapped-ISO
+          subtype: kvm-mapped-dvd
+          enabled: true
+        - class_id: boot.San
+          object_type: boot.San
+          name: san-boot-primary
+          interface_name: vHBA-A
+          wwpn: "20:00:00:25:B5:00:00:01"
+          lun: 0
+          enabled: true
+        - class_id: boot.San
+          object_type: boot.San
+          name: san-boot-secondary
+          interface_name: vHBA-B
+          wwpn: "20:00:00:25:B5:00:00:02"
+          lun: 0
+          enabled: true
+  ipmioverlanpolicy:
+    name: IPMIOverLANPolicy
+    description: Orbis IPMI over LAN policy
+    organization: default
+    others:
+      enabled: true
+      privilege: admin
+      encryption_key: ""
+  ldappolicy:
+    name: LDAPPolicy
+    description: Orbis LDAP policy
+    organization: default
+    others:
+      enabled: false
+      enable_dns: false
+      base_properties:
+        base_dn: "DC=example,DC=com"
+        domain: "example.com"
+        enable_encryption: true
+        enable_group_authorization: false
+        bind_method: "Anonymous"
+        timeout: 30
+        nested_group_search_depth: 128
+  serialoverlanpolicy:
+    name: SerialOverLANPolicy
+    description: Orbis Serial over LAN policy
+    organization: default
+    others:
+      enabled: true
+      baud_rate: 115200
+      com_port: com0
+      ssh_port: 2400
+  snmppolicy:
+    name: SNMPPolicy
+    description: Orbis SNMP policy
+    organization: default
+    others:
+      enabled: true
+      snmp_port: 161
+      v2_enabled: false
+      v3_enabled: false
+      access_community_string: ""
+      community_access: "Disabled"
+      trap_community: ""
+      sys_contact: ""
+      sys_location: ""
+      snmp_users: []
+      snmp_traps: []
+  sshpolicy:
+    name: SSHPolicy
+    description: Orbis SSH policy
+    organization: default
+    others:
+      enabled: true
+      port: 22
+      timeout: 1800
+  syslogpolicy:
+    name: SyslogPolicy
+    description: Orbis Syslog policy
+    organization: default
+    others:
+      local_clients:
+        - class_id: syslog.LocalFileLoggingClient
+          object_type: syslog.LocalFileLoggingClient
+          min_severity: warning
+      remote_clients: []
+  sanconnectivitypolicy:
+    name: SANConnectivityPolicy
+    description: Orbis SAN Connectivity Policy
+    organization: default
+    others:
+      placement_mode: "custom"
+      target_platform: "FIAttached"
+      wwnn_address_type: "POOL"
+      fc_ifs: []
+  fiberchanneladapterpolicy:
+    name: FCAdapterPolicy
+    description: Orbis Fibre Channel Adapter Policy
+    organization: default
+    others:
+      error_detection_timeout: 2000
+      io_throttle_count: 256
+      lun_count: 1024
+      lun_queue_depth: 20
+      resource_allocation_timeout: 10000
+  fiberchannelnetworkpolicy:
+    name: FCNetworkPolicy
+    description: Orbis Fibre Channel Network Policy
+    organization: default
+    others:
+      vsan_settings:
+        id: 1
+        default_vlan_id: 0
+  fiberchannelqospolicy:
+    name: FCQoSPolicy
+    description: Orbis Fibre Channel QoS Policy
+    organization: default
+    others:
+      cos: 3
+      burst: 10240
+      rate_limit: 0
+      max_data_field_size: 2112
+  firmwarepolicy:
+    name: FirmwarePolicy
+    description: Orbis Firmware Policy
+    organization: default
+    others:
+      target_platform: "FIAttached"
+      model_bundle_combo: []
+      exclude_component_list: []
   vmedia_policy:
     name: vMediaPolicy
     description: Orbis vMedia policy
@@ -305,6 +440,22 @@ pools:
         - from: "00000000-0000-0000-0000-000000000001"
           to: "00000000-0000-0000-0000-0000000000FF"
           size: 255
+  wwnn_pool:
+    name: WWNNPool
+    description: Orbis WWNN pool
+    organization: default
+    others:
+      wwnn_blocks:
+        - from: "20:00:00:25:B5:00:00:00"
+          size: 64
+  wwpn_pool:
+    name: WWPNPool
+    description: Orbis WWPN pool
+    organization: default
+    others:
+      wwpn_blocks:
+        - from: "20:00:00:25:B5:01:00:00"
+          size: 64
 
 profiles:
   chassis_profile:

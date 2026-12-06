@@ -59,6 +59,7 @@ from .domain.vlans import Vlans
 from .server.compute.bios_policy import Bios_Policy
 from .server.compute.boot_policy import Boot_Policy
 from .server.compute.vmedia_policy import Vmedia_Policy
+from .server.compute.firmware_policy import Firmware_Policy
 from .server.network.ethernet_adapter_policy import EthernetAdapterPolicy
 from .server.network.ethernet_network_policy import EthernetNetworkPolicy
 from .server.network.ethernet_network_control_policy import EthernetNetworkControlPolicy
@@ -66,4 +67,14 @@ from .server.network.ethernet_qos_policy import EthernetQoSPolicy
 from .server.network.lan_connectivity_policy import LanConnectivityPolicy
 from .server.network.vnic_policy import VnicPolicy
 from .server.network.ethernet_network_group_policy import EthernetNetworkGroupPolicy
+from .server.network.san_connectivity_policy import SanConnectivityPolicy
 from .server.storage.storage_policy import StoragePolicy
+from .server.storage.fiber_channel_adapter_policy import FCAdapterPolicy
+from .server.storage.fiber_channel_network_policy import FCNetworkPolicy
+from .server.storage.fiber_channel_qos_policy import FCQoSPolicy
+from .server.management.ipmi_over_lan_policy import IPMIOverLANPolicy
+from .server.management.ldap_policy import LDAPPolicy
+from .server.management.serial_over_lan_policy import SOLPolicy
+from .server.management.snmp_policy import SNMPPolicy
+from .server.management.ssh_policy import SSHPolicy
+from .server.management.syslog_policy import SyslogPolicy

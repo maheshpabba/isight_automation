@@ -49,6 +49,16 @@ class Boot_Policy:
     def create_boot_vmedia(self):
         return BootVirtualMedia(class_id="boot.VirtualMedia", object_type="boot.VirtualMedia", name="CIMC-Mapped-ISO", subtype="cimc-mapped-dvd", enabled=True)
 
+    def create_boot_san(self, name, interface_name, wwpn, lun=0, slot=None, bootloader=None):
+        # SAN boot target: interface_name is the vHBA name defined in the SAN Connectivity Policy
+        device = BootDeviceBase(class_id="boot.San", object_type="boot.San", name=name,
+                                 interface_name=interface_name, wwpn=wwpn, lun=lun, enabled=True)
+        if slot is not None:
+            device.slot = slot
+        if bootloader is not None:
+            device.bootloader = bootloader
+        return device
+
     def create_boot_policy(self, policy_dict):
         defaults = self.get_default_values()
         name = policy_dict.get("name", None)

@@ -9,13 +9,21 @@ from .policies import (Power_Policy,
                        Bios_Policy,
                        Boot_Policy,
                        Vmedia_Policy,
+                       Firmware_Policy,
                        IMCAccessPolicy,
                        LocalUserPolicy,
                        KVMPolicy,
+                       IPMIOverLANPolicy,
+                       LDAPPolicy,
+                       SOLPolicy,
+                       SNMPPolicy,
+                       SSHPolicy,
+                       SyslogPolicy,
                        EthernetAdapterPolicy, EthernetNetworkControlPolicy,
                        EthernetNetworkGroupPolicy, EthernetQoSPolicy,
                        EthernetNetworkPolicy, VnicPolicy,
-                       LanConnectivityPolicy, StoragePolicy)
+                       LanConnectivityPolicy, SanConnectivityPolicy, StoragePolicy,
+                       FCAdapterPolicy, FCNetworkPolicy, FCQoSPolicy)
 import logging
 import re
 
@@ -24,11 +32,11 @@ PROFILE_POLICY_MAP = {
     "chassis": [Power_Policy, Thermal_Policy],
     "domain": [MulticastPolicy, VlanPolicy, Vlans],
     "server": {
-        "management": [IMCAccessPolicy, KVMPolicy, LocalUserPolicy],
-        "compute": [Bios_Policy, Boot_Policy, Vmedia_Policy],
+        "management": [IMCAccessPolicy, KVMPolicy, LocalUserPolicy, IPMIOverLANPolicy, LDAPPolicy, SOLPolicy, SNMPPolicy, SSHPolicy, SyslogPolicy],
+        "compute": [Bios_Policy, Boot_Policy, Vmedia_Policy, Firmware_Policy],
         "network": [EthernetAdapterPolicy, EthernetNetworkControlPolicy, EthernetQoSPolicy,
-                    EthernetNetworkGroupPolicy, EthernetNetworkPolicy, LanConnectivityPolicy, VnicPolicy],
-        "storage": [StoragePolicy],
+                    EthernetNetworkGroupPolicy, EthernetNetworkPolicy, LanConnectivityPolicy, SanConnectivityPolicy, VnicPolicy],
+        "storage": [StoragePolicy, FCAdapterPolicy, FCNetworkPolicy, FCQoSPolicy],
     },
 }
 
@@ -214,6 +222,28 @@ class IntersightPolicies(IntersightBase):
                 r = VlanPolicy(self.client).api_instance.get_fabric_eth_network_policy_list(**odata)
             elif "vlan" in pt:
                 r = Vlans(self.client).api_instance.get_fabric_vlan_list(**odata)
+            elif "ipmi" in pt:
+                r = IPMIOverLANPolicy(self.client).api_instance.get_ipmioverlan_policy_list(**odata)
+            elif "ldap" in pt:
+                r = LDAPPolicy(self.client).api_instance.get_iam_ldap_policy_list(**odata)
+            elif "serialoverlan" in pt or "sol" in pt:
+                r = SOLPolicy(self.client).api_instance.get_sol_policy_list(**odata)
+            elif "snmp" in pt:
+                r = SNMPPolicy(self.client).api_instance.get_snmp_policy_list(**odata)
+            elif "ssh" in pt:
+                r = SSHPolicy(self.client).api_instance.get_ssh_policy_list(**odata)
+            elif "syslog" in pt:
+                r = SyslogPolicy(self.client).api_instance.get_syslog_policy_list(**odata)
+            elif "sanconnectivity" in pt:
+                r = SanConnectivityPolicy(self.client).api_instance.get_vnic_san_connectivity_policy_list(**odata)
+            elif "fiberchanneladapter" in pt:
+                r = FCAdapterPolicy(self.client).api_instance.get_vnic_fc_adapter_policy_list(**odata)
+            elif "fiberchannelnetwork" in pt:
+                r = FCNetworkPolicy(self.client).api_instance.get_vnic_fc_network_policy_list(**odata)
+            elif "fiberchannelqos" in pt:
+                r = FCQoSPolicy(self.client).api_instance.get_vnic_fc_qos_policy_list(**odata)
+            elif "firmware" in pt:
+                r = Firmware_Policy(self.client).api_instance.get_firmware_policy_list(**odata)
             else:
                 logging.debug(f"policy_exists: no check defined for '{policy_type}' — assuming not found")
                 return False
@@ -419,6 +449,98 @@ class IntersightPolicies(IntersightBase):
                     logging.info(f"✅ Created VNIC Policy: {policy_data.get('name', 'Unknown')}")
                 else:
                     logging.error(f"❌ [ERROR] Failed to create VNIC Policy: {policy_data.get('name', 'Unknown')}, Reason: {response}")
+            elif "ipmi" in pt:
+                from .policies.server.management.ipmi_over_lan_policy import IPMIOverLANPolicy
+                ipmi_policy = IPMIOverLANPolicy(self.client)
+                response = ipmi_policy.create_ipmi_over_lan_policy(policy_data)
+                if response == True:
+                    logging.info(f"✅ Created IPMI over LAN Policy: {policy_data.get('name', 'Unknown')}")
+                else:
+                    logging.error(f"❌ [ERROR] Failed to create IPMI over LAN Policy: {policy_data.get('name', 'Unknown')}, Reason: {response}")
+            elif "ldap" in pt:
+                from .policies.server.management.ldap_policy import LDAPPolicy
+                ldap_policy = LDAPPolicy(self.client)
+                response = ldap_policy.create_ldap_policy(policy_data)
+                if response == True:
+                    logging.info(f"✅ Created LDAP Policy: {policy_data.get('name', 'Unknown')}")
+                else:
+                    logging.error(f"❌ [ERROR] Failed to create LDAP Policy: {policy_data.get('name', 'Unknown')}, Reason: {response}")
+            elif "serialoverlan" in pt or "sol" in pt:
+                from .policies.server.management.serial_over_lan_policy import SOLPolicy
+                sol_policy = SOLPolicy(self.client)
+                response = sol_policy.create_sol_policy(policy_data)
+                if response == True:
+                    logging.info(f"✅ Created Serial over LAN Policy: {policy_data.get('name', 'Unknown')}")
+                else:
+                    logging.error(f"❌ [ERROR] Failed to create Serial over LAN Policy: {policy_data.get('name', 'Unknown')}, Reason: {response}")
+            elif "snmp" in pt:
+                from .policies.server.management.snmp_policy import SNMPPolicy
+                snmp_policy = SNMPPolicy(self.client)
+                response = snmp_policy.create_snmp_policy(policy_data)
+                if response == True:
+                    logging.info(f"✅ Created SNMP Policy: {policy_data.get('name', 'Unknown')}")
+                else:
+                    logging.error(f"❌ [ERROR] Failed to create SNMP Policy: {policy_data.get('name', 'Unknown')}, Reason: {response}")
+            elif "ssh" in pt:
+                from .policies.server.management.ssh_policy import SSHPolicy
+                ssh_policy = SSHPolicy(self.client)
+                response = ssh_policy.create_ssh_policy(policy_data)
+                if response == True:
+                    logging.info(f"✅ Created SSH Policy: {policy_data.get('name', 'Unknown')}")
+                else:
+                    logging.error(f"❌ [ERROR] Failed to create SSH Policy: {policy_data.get('name', 'Unknown')}, Reason: {response}")
+            elif "syslog" in pt:
+                from .policies.server.management.syslog_policy import SyslogPolicy
+                syslog_policy = SyslogPolicy(self.client)
+                response = syslog_policy.create_syslog_policy(policy_data)
+                if response == True:
+                    logging.info(f"✅ Created Syslog Policy: {policy_data.get('name', 'Unknown')}")
+                else:
+                    logging.error(f"❌ [ERROR] Failed to create Syslog Policy: {policy_data.get('name', 'Unknown')}, Reason: {response}")
+            elif "sanconnectivity" in pt:
+                from .policies.server.network.san_connectivity_policy import SanConnectivityPolicy
+                san_policy = SanConnectivityPolicy(self.client)
+                response = san_policy.create_san_connectivity_policy(policy_data)
+                is_success = (response is not None and
+                             (response == True or
+                              (hasattr(response, 'moid') and response.moid) or
+                              (isinstance(response, dict) and 'moid' in response)))
+                if is_success:
+                    logging.info(f"✅ Created SAN Connectivity Policy: {policy_data.get('name', 'Unknown')}")
+                else:
+                    logging.error(f"❌ [ERROR] Failed to create SAN Connectivity Policy: {policy_data.get('name', 'Unknown')}, Reason: {response}")
+            elif "fiberchanneladapter" in pt:
+                from .policies.server.storage.fiber_channel_adapter_policy import FCAdapterPolicy
+                fc_adapter_policy = FCAdapterPolicy(self.client)
+                response = fc_adapter_policy.create_fc_adapter_policy(policy_data)
+                if response == True:
+                    logging.info(f"✅ Created Fibre Channel Adapter Policy: {policy_data.get('name', 'Unknown')}")
+                else:
+                    logging.error(f"❌ [ERROR] Failed to create Fibre Channel Adapter Policy: {policy_data.get('name', 'Unknown')}, Reason: {response}")
+            elif "fiberchannelnetwork" in pt:
+                from .policies.server.storage.fiber_channel_network_policy import FCNetworkPolicy
+                fc_network_policy = FCNetworkPolicy(self.client)
+                response = fc_network_policy.create_fc_network_policy(policy_data)
+                if response == True:
+                    logging.info(f"✅ Created Fibre Channel Network Policy: {policy_data.get('name', 'Unknown')}")
+                else:
+                    logging.error(f"❌ [ERROR] Failed to create Fibre Channel Network Policy: {policy_data.get('name', 'Unknown')}, Reason: {response}")
+            elif "fiberchannelqos" in pt:
+                from .policies.server.storage.fiber_channel_qos_policy import FCQoSPolicy
+                fc_qos_policy = FCQoSPolicy(self.client)
+                response = fc_qos_policy.create_fc_qos_policy(policy_data)
+                if response == True:
+                    logging.info(f"✅ Created Fibre Channel QoS Policy: {policy_data.get('name', 'Unknown')}")
+                else:
+                    logging.error(f"❌ [ERROR] Failed to create Fibre Channel QoS Policy: {policy_data.get('name', 'Unknown')}, Reason: {response}")
+            elif "firmware" in pt:
+                from .policies.server.compute.firmware_policy import Firmware_Policy
+                firmware_policy = Firmware_Policy(self.client)
+                response = firmware_policy.create_firmware_policy(policy_data)
+                if response == True:
+                    logging.info(f"✅ Created Firmware Policy: {policy_data.get('name', 'Unknown')}")
+                else:
+                    logging.error(f"❌ [ERROR] Failed to create Firmware Policy: {policy_data.get('name', 'Unknown')}, Reason: {response}")
             elif "storage" in pt or "storage" in pt:
                 #logging.debug(f"Creating Storage Policy with data: {policy_data}")
                 from .policies.server.storage.storage_policy import StoragePolicy
