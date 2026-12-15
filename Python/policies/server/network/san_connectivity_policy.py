@@ -105,7 +105,10 @@ class SanConnectivityPolicy:
                 "others": {
                     "placement_mode": getattr(p, 'placement_mode', None),
                     "target_platform": getattr(p, 'target_platform', None),
-                    "wwnn_address_type": getattr(p, 'wwnn_address_type', None)
+                    "wwnn_address_type": getattr(p, 'wwnn_address_type', None),
+                    "wwnn_pool": getattr(p.wwnn_pool, 'moid', None) if getattr(p, 'wwnn_pool', None) else None,
+                    "static_wwnn_address": getattr(p, 'static_wwnn_address', None),
+                    "fc_ifs": [getattr(f, 'moid', None) for f in getattr(p, 'fc_ifs', [])] if getattr(p, 'fc_ifs', None) else []
                 }
             }
         else:
@@ -126,7 +129,10 @@ class SanConnectivityPolicy:
                     "others": {
                         "placement_mode": getattr(p, 'placement_mode', None),
                         "target_platform": getattr(p, 'target_platform', None),
-                        "wwnn_address_type": getattr(p, 'wwnn_address_type', None)
+                        "wwnn_address_type": getattr(p, 'wwnn_address_type', None),
+                        "wwnn_pool": getattr(p.wwnn_pool, 'moid', None) if getattr(p, 'wwnn_pool', None) else None,
+                        "static_wwnn_address": getattr(p, 'static_wwnn_address', None),
+                        "fc_ifs": [getattr(f, 'moid', None) for f in getattr(p, 'fc_ifs', [])] if getattr(p, 'fc_ifs', None) else []
                     }
                 })
             return out

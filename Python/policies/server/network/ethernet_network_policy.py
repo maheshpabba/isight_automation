@@ -69,9 +69,12 @@ class EthernetNetworkPolicy:
                 "organization": self.get_org_name_by_moid(p.organization.moid) if p.organization else None,
                 "organization_moid": p.organization.moid if p.organization else None,
                 "others": {
-                    "vlans": getattr(p, 'vlans', None),
-                    "qos_policy": getattr(p, 'qos_policy', None),
-                    "multicast_policy": getattr(p, 'multicast_policy', None)
+                    "vlan_settings": {
+                        "default_vlan": getattr(p.vlan_settings, 'default_vlan', None),
+                        "mode": getattr(p.vlan_settings, 'mode', None),
+                        "allowed_vlans": getattr(p.vlan_settings, 'allowed_vlans', None)
+                    } if getattr(p, 'vlan_settings', None) else None,
+                    "target_platform": getattr(p, 'target_platform', None)
                 }
             }
         else:
@@ -91,9 +94,12 @@ class EthernetNetworkPolicy:
                         "organization": self.get_org_name_by_moid(p.organization.moid) if p.organization else None,
                         "organization_moid": p.organization.moid if p.organization else None,
                         "others": {
-                            "vlans": getattr(p, 'vlans', None),
-                            "qos_policy": getattr(p, 'qos_policy', None),
-                            "multicast_policy": getattr(p, 'multicast_policy', None)
+                            "vlan_settings": {
+                                "default_vlan": getattr(p.vlan_settings, 'default_vlan', None),
+                                "mode": getattr(p.vlan_settings, 'mode', None),
+                                "allowed_vlans": getattr(p.vlan_settings, 'allowed_vlans', None)
+                            } if getattr(p, 'vlan_settings', None) else None,
+                            "target_platform": getattr(p, 'target_platform', None)
                         }
                     })
                 return out

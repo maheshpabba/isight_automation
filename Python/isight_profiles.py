@@ -14,14 +14,30 @@ def _profile_key(k):
     return spaced.strip()
 
 
+_PROFILE_CATEGORY_DEPLOY_FLAG = {
+    "chassis": "deploy_chassis_profiles",
+    "domain": "deploy_domain_profiles",
+    "server": "deploy_server_profiles",
+}
+
+
+def _get_profile_category(profile_type):
+    pt = _profile_key(profile_type)
+    if "domain" in pt:
+        return "domain"
+    if "chassis" in pt:
+        return "chassis"
+    return "server"
+
+
 class IntersightProfiles(IntersightBase):
     def __init__(self, deployment=None, endpoint=None):
         super().__init__(deployment, endpoint)
 
     def __call__(self, queue=None):
         config = load_config()
-        if not config.get("deploy_profiles", False):
-            logging.info("deploy_profiles is false in config.json — skipping profile deployment.")
+        if not any(config.get(flag, False) for flag in _PROFILE_CATEGORY_DEPLOY_FLAG.values()):
+            logging.info("All deploy_*_profiles flags are false in config.json — skipping profile deployment.")
             return
 
         profiles_config = config.get("intersight_profiles", {})
@@ -43,6 +59,11 @@ class IntersightProfiles(IntersightBase):
 
         logging.info("Starting profile deployment...")
         for profile_type, profile_list in profiles_config.items():
+            category = _get_profile_category(profile_type)
+            deploy_flag = _PROFILE_CATEGORY_DEPLOY_FLAG[category]
+            if not config.get(deploy_flag, False):
+                logging.info(f"{deploy_flag} is false — skipping {profile_type} ({category} profile).")
+                continue
             for profile_data in profile_list:
                 profile_name = profile_data.get("name", "Unknown")
                 pt = _profile_key(profile_type)
@@ -150,16 +171,19 @@ class IntersightProfiles(IntersightBase):
             logging.error(f"Error logging created profiles: {e}")
             logging.error(f"❌ Error logging created profiles: {e}")
 
-    def get_all_profiles(self):
+    def get_all_profiles(self, section=None):
         """
         Retrieve all profiles from the Intersight API.
+        If `section` is given ('chassis', 'domain', or 'server'), only that category is fetched.
         """
         try:
-            profiles = {
-                "chassis": ChassisProfileManager(self.client).get_chassis_profiles(),
-                "domain": DomainProfileManager(self.client).get_domain_profiles(),
-                "server": ServerProfileManager(self.client).get_server_profiles(),
-            }
+            profiles = {}
+            if not section or section == "chassis":
+                profiles["chassis"] = ChassisProfileManager(self.client).get_chassis_profiles()
+            if not section or section == "domain":
+                profiles["domain"] = DomainProfileManager(self.client).get_domain_profiles()
+            if not section or section == "server":
+                profiles["server"] = ServerProfileManager(self.client).get_server_profiles()
             return profiles
         except Exception as e:
             logging.error(f"Error retrieving profiles: {e}")

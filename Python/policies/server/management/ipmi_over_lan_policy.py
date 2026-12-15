@@ -62,7 +62,8 @@ class IPMIOverLANPolicy:
                 "organization_moid": p.organization.moid if p.organization else None,
                 "others": {
                     "enabled": getattr(p, 'enabled', None),
-                    "privilege": getattr(p, 'privilege', None)
+                    "privilege": getattr(p, 'privilege', None),
+                    "encryption_key": getattr(p, 'encryption_key', None)
                 }
             }
         else:
@@ -82,7 +83,8 @@ class IPMIOverLANPolicy:
                     "organization_moid": p.organization.moid if p.organization else None,
                     "others": {
                         "enabled": getattr(p, 'enabled', None),
-                        "privilege": getattr(p, 'privilege', None)
+                        "privilege": getattr(p, 'privilege', None),
+                        "encryption_key": getattr(p, 'encryption_key', None)
                     }
                 })
             return out

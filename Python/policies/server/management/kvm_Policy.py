@@ -98,7 +98,8 @@ class KVMPolicy:
                             "remote_port": getattr(p, 'remote_port', None),
                             "enabled": getattr(p, 'enabled', None),
                             "enable_video_encryption": getattr(p, 'enable_video_encryption', None),
-                            "enable_local_server_video": getattr(p, 'enable_local_server_video', None)
+                            "enable_local_server_video": getattr(p, 'enable_local_server_video', None),
+                            "tunneled_kvm_enabled": getattr(p, 'tunneled_kvm_enabled', None)
                         }
                     })
                 return out

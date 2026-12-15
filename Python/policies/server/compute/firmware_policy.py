@@ -96,7 +96,8 @@ class Firmware_Policy:
                     "organization_moid": p.organization.moid if p.organization else None,
                     "others": {
                         "target_platform": getattr(p, 'target_platform', None),
-                        "model_bundle_combo": getattr(p, 'model_bundle_combo', None)
+                        "model_bundle_combo": getattr(p, 'model_bundle_combo', None),
+                        "exclude_component_list": getattr(p, 'exclude_component_list', None)
                     }
                 })
             return out

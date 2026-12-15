@@ -80,7 +80,14 @@ class FCAdapterPolicy:
                     "io_throttle_count": getattr(p, 'io_throttle_count', None),
                     "lun_count": getattr(p, 'lun_count', None),
                     "lun_queue_depth": getattr(p, 'lun_queue_depth', None),
-                    "resource_allocation_timeout": getattr(p, 'resource_allocation_timeout', None)
+                    "resource_allocation_timeout": getattr(p, 'resource_allocation_timeout', None),
+                    "flogi_settings": getattr(p, 'flogi_settings', None),
+                    "plogi_settings": getattr(p, 'plogi_settings', None),
+                    "error_recovery_settings": getattr(p, 'error_recovery_settings', None),
+                    "interrupt_settings": getattr(p, 'interrupt_settings', None),
+                    "rx_queue_settings": getattr(p, 'rx_queue_settings', None),
+                    "tx_queue_settings": getattr(p, 'tx_queue_settings', None),
+                    "scsi_queue_settings": getattr(p, 'scsi_queue_settings', None)
                 }
             }
         else:
@@ -102,7 +109,15 @@ class FCAdapterPolicy:
                         "error_detection_timeout": getattr(p, 'error_detection_timeout', None),
                         "io_throttle_count": getattr(p, 'io_throttle_count', None),
                         "lun_count": getattr(p, 'lun_count', None),
-                        "lun_queue_depth": getattr(p, 'lun_queue_depth', None)
+                        "lun_queue_depth": getattr(p, 'lun_queue_depth', None),
+                        "resource_allocation_timeout": getattr(p, 'resource_allocation_timeout', None),
+                        "flogi_settings": getattr(p, 'flogi_settings', None),
+                        "plogi_settings": getattr(p, 'plogi_settings', None),
+                        "error_recovery_settings": getattr(p, 'error_recovery_settings', None),
+                        "interrupt_settings": getattr(p, 'interrupt_settings', None),
+                        "rx_queue_settings": getattr(p, 'rx_queue_settings', None),
+                        "tx_queue_settings": getattr(p, 'tx_queue_settings', None),
+                        "scsi_queue_settings": getattr(p, 'scsi_queue_settings', None)
                     }
                 })
             return out

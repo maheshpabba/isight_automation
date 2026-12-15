@@ -240,18 +240,28 @@ class IsightGatherDetails(IntersightBase):
             self.orgs = []
             logging.info("Skipping organizations fetch (fetch_organizations is false).")
 
-        logging.info("Getting all Compute...")
-        self.get_all_compute()
-        compute_data = self._load_from_file("compute.json")
-        servers = compute_data.get("results", [])
-        logging.info("Getting all Chassis...")
-        self.get_all_chassis()
-        logging.info("Getting all Fabric Interconnects...")
-        self.get_all_fis()
-        fis_data = self._load_from_file("fis.json")
-        fis = {fi["device_mo_id"]: fi for fi in fis_data.get("results", [])}
-        logging.info("Getting all UCS Domains...")
-        self.inventory["domains"] = self.get_all_domains()
+        if config.get("fetch_compute_resources", True):
+            logging.info("Getting all Compute...")
+            self.get_all_compute()
+            compute_data = self._load_from_file("compute.json")
+            servers = compute_data.get("results", [])
+            logging.info("Getting all Chassis...")
+            self.get_all_chassis()
+        else:
+            servers = []
+            logging.info("Skipping compute/chassis fetch (fetch_compute_resources is false).")
+
+        if config.get("fetch_domains", True):
+            logging.info("Getting all Fabric Interconnects...")
+            self.get_all_fis()
+            fis_data = self._load_from_file("fis.json")
+            fis = {fi["device_mo_id"]: fi for fi in fis_data.get("results", [])}
+            logging.info("Getting all UCS Domains...")
+            self.inventory["domains"] = self.get_all_domains()
+        else:
+            fis = {}
+            self.inventory["domains"] = []
+            logging.info("Skipping domains/Fabric Interconnect fetch (fetch_domains is false).")
         server_inventory = []
         # Filter servers for management_mode: Intersight or IntersightStandalone
         filtered_servers = [
@@ -317,8 +327,11 @@ class IsightGatherDetails(IntersightBase):
                     server_entry["fi_model"] = fis.get(fi_moid, {}).get("model")
             
             # Add graphics card/controller details
-            graphics = self.get_graphics_components(server_entry["server_moid"])
-            server_entry.update(graphics)
+            if config.get("fetch_graphics_cards", True):
+                graphics = self.get_graphics_components(server_entry["server_moid"])
+                server_entry.update(graphics)
+            else:
+                server_entry["Graphics Cards"] = []
             
             # Add domain and switch ID information
             server_entry.update(self._get_server_domain_info(server_entry, domains_data))
@@ -330,21 +343,64 @@ class IsightGatherDetails(IntersightBase):
             self.inventory["pools"] = IntersightPools().get_all_pools()
         else:
             logging.info("Skipping pools fetch (fetch_pools is false).")
+
+        policies = {}
+        policies_instance = IntersightPolicies()
+        if config.get("fetch_chassis_policies", True):
+            logging.info("Fetching Chassis Policies...")
+            policies.update(policies_instance.get_all_policies(section="chassis"))
+        else:
+            logging.info("Skipping chassis policies fetch (fetch_chassis_policies is false).")
+        if config.get("fetch_domain_policies", True):
+            logging.info("Fetching Domain Policies...")
+            policies.update(policies_instance.get_all_policies(section="domain"))
+        else:
+            logging.info("Skipping domain policies fetch (fetch_domain_policies is false).")
         if config.get("fetch_server_policies", True):
-            logging.info("Fetching Policies...")
-            self.inventory["policies"] = IntersightPolicies().get_all_policies()
+            logging.info("Fetching Server Policies...")
+            policies.update(policies_instance.get_all_policies(section="server"))
         else:
-            logging.info("Skipping policies fetch (fetch_server_policies is false).")
-        if config.get("fetch_templates", True):
-            logging.info("Fetching Templates...")
-            self.inventory["templates"] = IntersightTemplates().get_all_templates()
+            logging.info("Skipping server policies fetch (fetch_server_policies is false).")
+        self.inventory["policies"] = policies
+
+        templates = {}
+        templates_instance = IntersightTemplates()
+        if config.get("fetch_chassis_templates", True):
+            logging.info("Fetching Chassis Templates...")
+            templates.update(templates_instance.get_all_templates(section="chassis"))
         else:
-            logging.info("Skipping templates fetch (fetch_templates is false).")
-        if config.get("fetch_profiles", True):
-            logging.info("Fetching Profiles...")
-            self.inventory["profiles"] = IntersightProfiles().get_all_profiles()
+            logging.info("Skipping chassis templates fetch (fetch_chassis_templates is false).")
+        if config.get("fetch_domain_templates", True):
+            logging.info("Fetching Domain Templates...")
+            templates.update(templates_instance.get_all_templates(section="domain"))
         else:
-            logging.info("Skipping profiles fetch (fetch_profiles is false).")
+            logging.info("Skipping domain templates fetch (fetch_domain_templates is false).")
+        if config.get("fetch_server_templates", True):
+            logging.info("Fetching Server Templates...")
+            templates.update(templates_instance.get_all_templates(section="server"))
+        else:
+            logging.info("Skipping server templates fetch (fetch_server_templates is false).")
+        self.inventory["templates"] = templates
+
+        profiles = {}
+        profiles_instance = IntersightProfiles()
+        if config.get("fetch_chassis_profiles", True):
+            logging.info("Fetching Chassis Profiles...")
+            profiles.update(profiles_instance.get_all_profiles(section="chassis"))
+        else:
+            logging.info("Skipping chassis profiles fetch (fetch_chassis_profiles is false).")
+        if config.get("fetch_domain_profiles", True):
+            logging.info("Fetching Domain Profiles...")
+            profiles.update(profiles_instance.get_all_profiles(section="domain"))
+        else:
+            logging.info("Skipping domain profiles fetch (fetch_domain_profiles is false).")
+        if config.get("fetch_server_profiles", True):
+            logging.info("Fetching Server Profiles...")
+            profiles.update(profiles_instance.get_all_profiles(section="server"))
+        else:
+            logging.info("Skipping server profiles fetch (fetch_server_profiles is false).")
+        self.inventory["profiles"] = profiles
+
         self.inventory["node_profile_mapping"] = self.build_node_profile_mapping()
         self._save_to_file(self.inventory, "inventory.json")
         logging.info("Intersight inventory saved to Python/inventory/inventory.json")
@@ -557,8 +613,8 @@ class IsightGatherDetails(IntersightBase):
 
 
 if __name__ == "__main__":
+    import argparse
     import sys
-    import json as _json
 
     logging.basicConfig(
         level=logging.DEBUG,  # effective level set below from config.json
@@ -566,8 +622,16 @@ if __name__ == "__main__":
         datefmt="%Y-%m-%d %H:%M:%S",
     )
 
+    parser = argparse.ArgumentParser(description="Gather Intersight inventory details.")
+    parser.add_argument("-config", "--config", dest="config", default=None,
+                        help="Path to the config JSON file (default: config.json in the repo root)")
+    args = parser.parse_args()
+    if args.config:
+        from .intersight_base import set_config_file
+        set_config_file(args.config)
+
     try:
-        _cfg = _json.load(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config.json")))
+        _cfg = load_config()
         logging.getLogger().setLevel(getattr(logging, _cfg.get("log_level", "INFO").upper(), logging.INFO))
     except Exception:
         pass

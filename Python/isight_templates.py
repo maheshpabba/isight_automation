@@ -13,14 +13,30 @@ def _template_key(k):
     return spaced.strip()
 
 
+_TEMPLATE_CATEGORY_DEPLOY_FLAG = {
+    "chassis": "deploy_chassis_templates",
+    "domain": "deploy_domain_templates",
+    "server": "deploy_server_templates",
+}
+
+
+def _get_template_category(template_type):
+    tt = _template_key(template_type)
+    if "chassis" in tt:
+        return "chassis"
+    if "domain" in tt:
+        return "domain"
+    return "server"
+
+
 class IntersightTemplates(IntersightBase):
     def __init__(self, deployment=None, endpoint=None):
         super().__init__(deployment, endpoint)
 
     def __call__(self, queue=None):
         config = load_config()
-        if not config.get("deploy_templates", False):
-            logging.info("deploy_templates is false in config.json — skipping template deployment.")
+        if not any(config.get(flag, False) for flag in _TEMPLATE_CATEGORY_DEPLOY_FLAG.values()):
+            logging.info("All deploy_*_templates flags are false in config.json — skipping template deployment.")
             return
 
         templates_config = config.get("intersight_templates", {})
@@ -30,6 +46,11 @@ class IntersightTemplates(IntersightBase):
 
         logging.info("Starting template deployment...")
         for template_type, template_list in templates_config.items():
+            category = _get_template_category(template_type)
+            deploy_flag = _TEMPLATE_CATEGORY_DEPLOY_FLAG[category]
+            if not config.get(deploy_flag, False):
+                logging.info(f"{deploy_flag} is false — skipping {template_type} ({category} template).")
+                continue
             for template_data in template_list:
                 template_name = template_data.get("name", "Unknown")
                 tt = _template_key(template_type)
@@ -56,16 +77,19 @@ class IntersightTemplates(IntersightBase):
                     logging.error(f"Error creating {template_type} '{template_name}': {e}")
         logging.info("Template deployment completed.")
 
-    def get_all_templates(self):
+    def get_all_templates(self, section=None):
         """
         Retrieve all templates from the Intersight API.
+        If `section` is given ('chassis', 'domain', or 'server'), only that category is fetched.
         """
         try:
-            templates = {
-                "chassis": ChassisProfileTemplateManager(self.client).get_chassis_profile_template_list(),
-                "domain": DomainProfileTemplateManager(self.client).get_domain_profile_template_list(),
-                "server": ServerProfileTemplateManager(self.client).get_server_profile_template_list(),
-            }
+            templates = {}
+            if not section or section == "chassis":
+                templates["chassis"] = ChassisProfileTemplateManager(self.client).get_chassis_profile_template_list()
+            if not section or section == "domain":
+                templates["domain"] = DomainProfileTemplateManager(self.client).get_domain_profile_template_list()
+            if not section or section == "server":
+                templates["server"] = ServerProfileTemplateManager(self.client).get_server_profile_template_list()
             return templates
         except Exception as e:
             logging.error(f"Error retrieving templates: {e}")

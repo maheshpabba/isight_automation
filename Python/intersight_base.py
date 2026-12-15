@@ -118,7 +118,7 @@ def build_payload(resource_data: dict, category: str, component: str) -> dict:
 
 
 def load_config():
-    """Load config.json from the repo root."""
+    """Load the active config JSON (config.json by default, or the path set via set_config_file())."""
     if not os.path.exists(_CONFIG_FILE):
         raise FileNotFoundError(
             f"config.json not found at {_CONFIG_FILE}. "
@@ -128,6 +128,28 @@ def load_config():
         return json.load(f)
 
 
+def set_config_file(path: str) -> None:
+    """Override the config file used by load_config() for the rest of this process.
+
+    Relative paths are resolved against the current working directory first,
+    falling back to the repo root if not found there (so both
+    `-config chicago-config.json` from the repo root and from elsewhere work).
+    """
+    global _CONFIG_FILE
+    if not os.path.isabs(path):
+        candidate = os.path.abspath(path)
+        if not os.path.exists(candidate):
+            candidate = os.path.join(_REPO_DIR, path)
+        path = candidate
+    _CONFIG_FILE = path
+    logging.info(f"Using config file: {_CONFIG_FILE}")
+
+
+def get_config_file() -> str:
+    """Return the path of the config file currently in use."""
+    return _CONFIG_FILE
+
+
 class IntersightBase(iAuthentication):
     """Base class for all Intersight classes."""
 
@@ -135,10 +157,10 @@ class IntersightBase(iAuthentication):
         config = load_config()
         self.endpoint = endpoint or config.get("endpoint", "https://intersight.com")
 
-        # Resolve secret key path relative to config.json if not absolute
+        # Resolve secret key path relative to the active config file's directory if not absolute
         secret_key = config.get("api_private_key", "").strip()
         if secret_key and not os.path.isabs(secret_key):
-            secret_key = os.path.join(_REPO_DIR, secret_key)
+            secret_key = os.path.join(os.path.dirname(_CONFIG_FILE), secret_key)
 
         proxy_cfg = config.get("proxy", {})
         proxy = proxy_cfg.get("https_proxy") or proxy_cfg.get("http_proxy") or None

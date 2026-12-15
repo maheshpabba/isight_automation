@@ -77,8 +77,13 @@ class SNMPPolicy:
                     "snmp_port": getattr(p, 'snmp_port', None),
                     "v2_enabled": getattr(p, 'v2_enabled', None),
                     "v3_enabled": getattr(p, 'v3_enabled', None),
+                    "access_community_string": getattr(p, 'access_community_string', None),
+                    "community_access": getattr(p, 'community_access', None),
+                    "trap_community": getattr(p, 'trap_community', None),
                     "sys_contact": getattr(p, 'sys_contact', None),
-                    "sys_location": getattr(p, 'sys_location', None)
+                    "sys_location": getattr(p, 'sys_location', None),
+                    "snmp_users": getattr(p, 'snmp_users', None),
+                    "snmp_traps": getattr(p, 'snmp_traps', None)
                 }
             }
         else:
@@ -100,7 +105,14 @@ class SNMPPolicy:
                         "enabled": getattr(p, 'enabled', None),
                         "snmp_port": getattr(p, 'snmp_port', None),
                         "v2_enabled": getattr(p, 'v2_enabled', None),
-                        "v3_enabled": getattr(p, 'v3_enabled', None)
+                        "v3_enabled": getattr(p, 'v3_enabled', None),
+                        "access_community_string": getattr(p, 'access_community_string', None),
+                        "community_access": getattr(p, 'community_access', None),
+                        "trap_community": getattr(p, 'trap_community', None),
+                        "sys_contact": getattr(p, 'sys_contact', None),
+                        "sys_location": getattr(p, 'sys_location', None),
+                        "snmp_users": getattr(p, 'snmp_users', None),
+                        "snmp_traps": getattr(p, 'snmp_traps', None)
                     }
                 })
             return out

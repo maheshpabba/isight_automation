@@ -1,5 +1,5 @@
 {
-    "api_key_id": "",
+    "api_key_id": "659eb6be75646133013d1368/674e13b3756461310106c36f/6a79ed97756461310195da7e",
     "api_private_key": "./Intersight-SecretKey.txt",
     "endpoint": "https://intersight.com",
     "api_uri": "https://intersight.com/api/v1",
@@ -10,53 +10,63 @@
         "https_proxy": "",
         "no_proxy": ""
     },
-    "fetch_organizations": true,
-    "fetch_domains": true,
-    "fetch_compute_resources": true,
-    "fetch_graphics_cards": true,
+    "fetch_organizations": false,
+    "fetch_domains": false,
+    "fetch_compute_resources": false,
+    "fetch_graphics_cards": false,
+
     "fetch_pools": true,
-    "deploy_pools": false,
-    "fetch_server_policies": true,
-    "deploy_server_policies": false,
-    "fetch_templates": true,
-    "deploy_templates": false,
-    "fetch_profiles": true,
-    "deploy_profiles": false,
+
+    "fetch_chassis_policies": false,
+    "fetch_domain_policies": false,
+    "fetch_server_policies": false,
+    
+    "fetch_chassis_templates": false,
+    "fetch_domain_templates": false,
+    "fetch_server_templates": false,
+    
+    "fetch_chassis_profiles": false,
+    "fetch_domain_profiles": false,
+    "fetch_server_profiles": false,
+    
     "assign": false,
     "deploy": false,
+
+    "deploy_pools": true,
+
+    "deploy_chassis_policies": false,
+    "deploy_domain_policies": false,
+    "deploy_server_policies": false,
+
+    "deploy_chassis_templates": false,
+    "deploy_domain_templates": false,
+    "deploy_server_templates": false,
+
+    "deploy_chassis_profiles": false,
+    "deploy_domain_profiles": false,
+    "deploy_server_profiles": false,
+
     "inventory_output_path": "./inventory",
     "intersight_pools": {
         "ip_pool": [
             {
-                "name": "Auto-IPPool",
-                "description": "Auto IP Pool",
+                "name": "Auto-Test-IpPool",
+                "description": "Automation Test",
                 "organization": "default",
                 "others": {
-                    "ipv4_config": {
-                        "gateway": "192.168.1.1",
-                        "netmask": "255.255.255.0",
-                        "primary_dns": "8.8.8.8",
-                        "secondary_dns": ""
-                    },
                     "ipv4_blocks": [
-                        { "from": "192.168.1.100", "size": 50 }
-                    ]
-                }
-            },
-            {
-                "name": "Auto-IPPool-IBP",
-                "description": "Auto IP Pool In-Band",
-                "organization": "default",
-                "others": {
+                        {
+                            "from": "10.6.0.193",
+                            "size": 3,
+                            "to": "10.6.0.195"
+                        }
+                    ],
                     "ipv4_config": {
-                        "gateway": "10.0.0.1",
-                        "netmask": "255.255.255.0",
-                        "primary_dns": "8.8.8.8",
+                        "gateway": "10.6.0.129",
+                        "netmask": "255.255.255.128",
+                        "primary_dns": "10.122.63.116",
                         "secondary_dns": ""
-                    },
-                    "ipv4_blocks": [
-                        { "from": "10.0.0.100", "size": 50 }
-                    ]
+                    }
                 }
             }
         ],
@@ -90,7 +100,7 @@
                 "others": {
                     "prefix": "000025B5-0000-0000",
                     "uuid_blocks": [
-                        { "from": "000025B5-0000-0000-0000-000000000000", "size": 256 }
+                        { "from": "0000-000000000000", "size": 256 }
                     ]
                 }
             }

@@ -436,9 +436,10 @@ pools:
     description: Orbis UUID pool
     organization: default
     others:
+      prefix: "000025B5-0000-0000"
       uuid_blocks:
-        - from: "00000000-0000-0000-0000-000000000001"
-          to: "00000000-0000-0000-0000-0000000000FF"
+        - from: "0000-000000000001"
+          to: "0000-0000000000FF"
           size: 255
   wwnn_pool:
     name: WWNNPool
@@ -479,6 +480,14 @@ profiles:
       - Local User Policy
       - KVM Policy
       - Storage Policy
+      - IPMI Over LAN Policy
+      - LDAP Policy
+      - Serial Over LAN Policy
+      - SNMP Policy
+      - SSH Policy
+      - Syslog Policy
+      - SAN Connectivity Policy
+      - Firmware Policy
     others: {}
   domain_profile:
     name: DomainProfile
@@ -512,6 +521,14 @@ templates:
       - Local User Policy
       - LAN Connectivity Policy
       - Storage Policy
+      - IPMI Over LAN Policy
+      - LDAP Policy
+      - Serial Over LAN Policy
+      - SNMP Policy
+      - SSH Policy
+      - Syslog Policy
+      - SAN Connectivity Policy
+      - Firmware Policy
     others: {}
   domain_template:
     name: Domain-Template

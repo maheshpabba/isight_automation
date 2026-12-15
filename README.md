@@ -11,6 +11,7 @@ Cisco Intersight automation toolkit — deploy and inventory UCS infrastructure 
 3. [Configuration](#configuration)
 4. [Python Usage](#python-usage)
    - [Install Dependencies](#install-dependencies)
+   - [Using a Custom Config File](#using-a-custom-config-file)
    - [Generate Inventory](#generate-inventory-python)
    - [Deploy Pools](#deploy-pools-python)
    - [Deploy Policies](#deploy-policies-python)
@@ -95,22 +96,39 @@ To generate an API key: **Intersight UI → Settings → API Keys → Generate A
 
 ### Toggle Flags
 
-Control what gets fetched or deployed by setting flags to `true` or `false`:
+Control what gets fetched or deployed by setting flags to `true` or `false`. Fetch and deploy are both split per category (`chassis` / `domain` / `server`) so you can, for example, deploy server policies without touching domain policies:
 
 ```json
-"fetch_organizations":    true,
-"fetch_domains":          true,
-"fetch_compute_resources":true,
-"fetch_pools":            true,
-"fetch_server_policies":  true,
-"fetch_templates":        true,
-"fetch_profiles":         true,
+"fetch_organizations":     true,
+"fetch_domains":           true,
+"fetch_compute_resources": true,
+"fetch_graphics_cards":    true,
+"fetch_pools":             true,
+"deploy_pools":            false,
 
-"deploy_pools":           false,
-"deploy_server_policies": false,
-"deploy_templates":       false,
-"deploy_profiles":        false
+"fetch_chassis_policies":  true,
+"fetch_domain_policies":   true,
+"fetch_server_policies":   true,
+"deploy_chassis_policies": false,
+"deploy_domain_policies":  false,
+"deploy_server_policies":  false,
+
+"fetch_chassis_templates": true,
+"fetch_domain_templates":  true,
+"fetch_server_templates":  true,
+"deploy_chassis_templates":false,
+"deploy_domain_templates": false,
+"deploy_server_templates": false,
+
+"fetch_chassis_profiles":  true,
+"fetch_domain_profiles":   true,
+"fetch_server_profiles":   true,
+"deploy_chassis_profiles": false,
+"deploy_domain_profiles":  false,
+"deploy_server_profiles":  false
 ```
+
+> Note: `fetch_*_policies`/`fetch_*_templates`/`fetch_*_profiles` only control what `gather_details` pulls into `inventory.json`. The underlying Intersight object model doesn't separate pools by category, so there is a single `fetch_pools`/`deploy_pools` pair covering IP/MAC/UUID/WWNN/WWPN pools.
 
 ### Proxy (optional)
 
@@ -129,8 +147,8 @@ Leave all values empty (`""`) if no proxy is needed. The tool will attempt a dir
 The data sections define what gets created when a deploy toggle is `true`:
 
 ```json
-"intersight_pools":          { "ip_pool": [...], "mac_pool": [...], "uuid_pool": [...] },
-"intersight_server_policies":{ "Biospolicy": [...], "Kvmpolicy": [...], ... },
+"intersight_pools":          { "ip_pool": [...], "mac_pool": [...], "uuid_pool": [...], "wwnn_pool": [...], "wwpn_pool": [...] },
+"intersight_server_policies":{ "Biospolicy": [...], "Kvmpolicy": [...], "Snmppolicy": [...], "Sanconnectivitypolicy": [...], ... },
 "intersight_templates":      { "ServerTemplate": [...] },
 "intersight_profiles":       { "ServerProfile": [...] }
 ```
@@ -146,6 +164,17 @@ All Python commands are run from the **repo root**.
 ```bash
 pip install intersight pyyaml requests
 ```
+
+### Using a Custom Config File
+
+Both entry points accept a `-config`/`--config` flag to point at a site-specific config file instead of the default `config.json`. This is useful for managing multiple Intersight accounts/sites from the same repo:
+
+```bash
+python -m Python.gather_details -config chicago-config.json
+python -m Python.deploy -config texas-config.json
+```
+
+If `-config` is omitted, `config.json` at the repo root is used. Relative paths are resolved against the current working directory first, falling back to the repo root. The `api_private_key` path inside the config file is resolved relative to that config file's own directory, so a site-specific config can ship its own secret key file alongside it.
 
 ### Generate Inventory (Python)
 
@@ -191,10 +220,12 @@ IntersightPools()()
 | `ip_pool` | IP Pool |
 | `mac_pool` | MAC Pool |
 | `uuid_pool` | UUID Pool |
+| `wwnn_pool` | WWNN Pool (FC node identity) |
+| `wwpn_pool` | WWPN Pool (FC port identity) |
 
 ### Deploy Policies (Python)
 
-1. Set `"deploy_server_policies": true` in `config.json`
+1. Set the relevant granular flag(s) to `true` in `config.json`: `deploy_chassis_policies`, `deploy_domain_policies`, and/or `deploy_server_policies`
 2. Fill in the `intersight_server_policies` section
 3. Run:
 
@@ -204,28 +235,41 @@ python -m Python.deploy
 
 **Supported policy keys** (keys in `intersight_server_policies`):
 
-| Key | Policy Type |
-|-----|-------------|
-| `Biospolicy` | BIOS Policy |
-| `Bootpolicy` | Boot Order Policy |
-| `Vmediapolicy` | vMedia Policy |
-| `Imcaccesspolicy` | IMC Access Policy |
-| `Kvmpolicy` | KVM Policy |
-| `Localuserpolicy` | Local User Policy |
-| `Ethernetadapterpolicy` | Ethernet Adapter Policy |
-| `Ethernetnetworkcontrolpolicy` | Ethernet Network Control Policy |
-| `Ethernetnetworkgrouppolicy` | Ethernet Network Group Policy |
-| `Ethernetnetworkpolicy` | Ethernet Network Policy |
-| `Ethernetqospolicy` | Ethernet QoS Policy |
-| `Lanconnectivitypolicy` | LAN Connectivity Policy |
-| `Vnic` | vNIC (Ethernet Interface) |
-| `Storagepolicy` | Storage Policy |
-| `Powerpolicy` | Power Policy |
-| `Thermalpolicy` | Thermal Policy |
+| Key | Policy Type | Category |
+|-----|-------------|----------|
+| `Powerpolicy` | Power Policy | Chassis |
+| `Thermalpolicy` | Thermal Policy | Chassis |
+| `Multicastpolicy` | Multicast Policy | Domain |
+| `Vlanpolicy` | VLAN Policy | Domain |
+| `Biospolicy` | BIOS Policy | Server (Compute) |
+| `Bootpolicy` | Boot Order Policy — supports local disk, vMedia, and **SAN boot** (vHBA + WWPN + LUN) devices | Server (Compute) |
+| `Vmediapolicy` | vMedia Policy | Server (Compute) |
+| `Firmwarepolicy` | Firmware Policy | Server (Compute) |
+| `Imcaccesspolicy` | IMC Access Policy | Server (Management) |
+| `Kvmpolicy` | KVM Policy | Server (Management) |
+| `Localuserpolicy` | Local User Policy | Server (Management) |
+| `Ipmioverlanpolicy` | IPMI over LAN Policy | Server (Management) |
+| `Ldappolicy` | LDAP Policy | Server (Management) |
+| `Serialoverlanpolicy` | Serial over LAN (SOL) Policy | Server (Management) |
+| `Snmppolicy` | SNMP Policy | Server (Management) |
+| `Sshpolicy` | SSH Policy | Server (Management) |
+| `Syslogpolicy` | Syslog Policy | Server (Management) |
+| `Ethernetadapterpolicy` | Ethernet Adapter Policy | Server (Network) |
+| `Ethernetnetworkcontrolpolicy` | Ethernet Network Control Policy | Server (Network) |
+| `Ethernetnetworkgrouppolicy` | Ethernet Network Group Policy | Server (Network) |
+| `Ethernetnetworkpolicy` | Ethernet Network Policy | Server (Network) |
+| `Ethernetqospolicy` | Ethernet QoS Policy | Server (Network) |
+| `Lanconnectivitypolicy` | LAN Connectivity Policy (vNICs) | Server (Network) |
+| `Sanconnectivitypolicy` | SAN Connectivity Policy (vHBAs) | Server (Network) |
+| `Vnic` | vNIC (Ethernet Interface) | Server (Network) |
+| `Storagepolicy` | Storage Policy | Server (Storage) |
+| `Fiberchanneladapterpolicy` | Fibre Channel Adapter Policy | Server (Storage) |
+| `Fiberchannelnetworkpolicy` | Fibre Channel Network Policy (VSAN) | Server (Storage) |
+| `Fiberchannelqospolicy` | Fibre Channel QoS Policy | Server (Storage) |
 
 ### Deploy Templates (Python)
 
-1. Set `"deploy_templates": true` in `config.json`
+1. Set the relevant granular flag(s) to `true` in `config.json`: `deploy_chassis_templates`, `deploy_domain_templates`, and/or `deploy_server_templates`
 2. Fill in the `intersight_templates` section
 3. Run:
 
@@ -243,7 +287,7 @@ python -m Python.deploy
 
 ### Deploy Profiles (Python)
 
-1. Set `"deploy_profiles": true` in `config.json`
+1. Set the relevant granular flag(s) to `true` in `config.json`: `deploy_chassis_profiles`, `deploy_domain_profiles`, and/or `deploy_server_profiles`
 2. Fill in the `intersight_profiles` section
 3. Run:
 
@@ -261,7 +305,7 @@ python -m Python.deploy
 
 ### Run Everything at Once (Python)
 
-The `deploy.py` script reads all toggles from `config.json` and runs each deployer in order: pools → policies → templates → profiles.
+The `deploy.py` script reads all toggles from `config.json` (or the file passed via `-config`) and runs each deployer in order: pools → policies → templates → profiles.
 
 ```bash
 python -m Python.deploy
@@ -273,6 +317,8 @@ To run a full fetch-then-deploy cycle:
 python -m Python.gather_details   # fetch current state → Python/inventory/
 python -m Python.deploy           # deploy based on config.json toggles
 ```
+
+Both support `-config`/`--config` for targeting a specific site's config file (see [Using a Custom Config File](#using-a-custom-config-file)).
 
 ---
 
@@ -387,7 +433,37 @@ Pools are shared address ranges assigned to server profiles.
   "others": {
     "prefix": "000025B5-0000-0000",
     "uuid_blocks": [
-      { "from": "000025B5-0000-0000-0000-000000000000", "size": 256 }
+      { "from": "0000-000000000000", "size": 256 }
+    ]
+  }
+}]
+```
+
+> `prefix` holds the first 8-4-4 hex groups of the UUID; each block's `from` holds only the last 4-12 hex groups (NOT a full UUID) — Intersight validates `from` against `^[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$`.
+
+#### WWNN Pool
+
+```json
+"wwnn_pool": [{
+  "name": "Auto-WWNNPool",
+  "organization": "default",
+  "others": {
+    "wwnn_blocks": [
+      { "from": "20:00:00:25:B5:00:00:00", "size": 64 }
+    ]
+  }
+}]
+```
+
+#### WWPN Pool
+
+```json
+"wwpn_pool": [{
+  "name": "Auto-WWPNPool",
+  "organization": "default",
+  "others": {
+    "wwpn_blocks": [
+      { "from": "20:00:00:25:B5:01:00:00", "size": 64 }
     ]
   }
 }]
@@ -430,6 +506,35 @@ All policy objects share the same base structure:
     { "class_id": "boot.VirtualMedia", "object_type": "boot.VirtualMedia",
       "name": "KVM-Mapped-ISO", "subtype": "kvm-mapped-dvd", "enabled": true }
   ]
+}
+```
+
+To boot from a Fibre Channel SAN target instead (or in addition), add a `boot.San` device referencing a vHBA name (defined in the SAN Connectivity Policy) and the target WWPN:
+
+```json
+"others": {
+  "boot_devices": [
+    { "class_id": "boot.VirtualMedia", "object_type": "boot.VirtualMedia",
+      "name": "KVM-Mapped-ISO", "subtype": "kvm-mapped-dvd", "enabled": true },
+    { "class_id": "boot.San", "object_type": "boot.San",
+      "name": "san-boot-primary", "interface_name": "vHBA-A",
+      "wwpn": "20:00:00:25:B5:00:00:01", "lun": 0, "enabled": true },
+    { "class_id": "boot.San", "object_type": "boot.San",
+      "name": "san-boot-secondary", "interface_name": "vHBA-B",
+      "wwpn": "20:00:00:25:B5:00:00:02", "lun": 0, "enabled": true }
+  ]
+}
+```
+
+#### Firmware Policy (`Firmwarepolicy`)
+
+```json
+"others": {
+  "target_platform": "FIAttached",
+  "model_bundle_combo": [
+    { "model_family": "UCSC-C220-M6", "bundle_version": "4.3(2.240046)" }
+  ],
+  "exclude_component_list": ["storage-controller"]
 }
 ```
 
@@ -476,6 +581,84 @@ All policy objects share the same base structure:
 }
 ```
 
+#### IPMI over LAN Policy (`Ipmioverlanpolicy`)
+
+```json
+"others": {
+  "enabled":        true,
+  "privilege":      "admin",
+  "encryption_key": ""
+}
+```
+
+#### LDAP Policy (`Ldappolicy`)
+
+```json
+"others": {
+  "enabled":     false,
+  "enable_dns":  false,
+  "base_properties": {
+    "base_dn":        "DC=example,DC=com",
+    "domain":         "example.com",
+    "enable_encryption": true,
+    "bind_method":    "Anonymous",
+    "timeout":        30,
+    "nested_group_search_depth": 128
+  }
+}
+```
+
+#### Serial over LAN Policy (`Serialoverlanpolicy`)
+
+```json
+"others": {
+  "enabled":   true,
+  "baud_rate": 115200,
+  "com_port":  "com0",
+  "ssh_port":  2400
+}
+```
+
+#### SNMP Policy (`Snmppolicy`)
+
+```json
+"others": {
+  "enabled":                 true,
+  "snmp_port":                161,
+  "v2_enabled":               false,
+  "v3_enabled":               false,
+  "access_community_string":  "",
+  "community_access":         "Disabled",
+  "trap_community":           "",
+  "sys_contact":              "",
+  "sys_location":             "",
+  "snmp_users":  [],
+  "snmp_traps":  []
+}
+```
+
+#### SSH Policy (`Sshpolicy`)
+
+```json
+"others": {
+  "enabled": true,
+  "port":    22,
+  "timeout": 1800
+}
+```
+
+#### Syslog Policy (`Syslogpolicy`)
+
+```json
+"others": {
+  "local_clients": [
+    { "class_id": "syslog.LocalFileLoggingClient", "object_type": "syslog.LocalFileLoggingClient",
+      "min_severity": "warning" }
+  ],
+  "remote_clients": []
+}
+```
+
 #### LAN Connectivity Policy (`Lanconnectivitypolicy`)
 
 ```json
@@ -484,6 +667,18 @@ All policy objects share the same base structure:
   "placement_mode":      "custom",
   "target_platform":     "FIAttached",
   "azure_qos_enabled":   true
+}
+```
+
+#### SAN Connectivity Policy (`Sanconnectivitypolicy`)
+
+```json
+"others": {
+  "placement_mode":     "custom",
+  "target_platform":    "FIAttached",
+  "wwnn_address_type":  "POOL",
+  "wwnn_pool":          "Auto-WWNNPool",
+  "fc_ifs":             []
 }
 ```
 
@@ -520,6 +715,37 @@ All policy objects share the same base structure:
 }
 ```
 
+#### Fibre Channel Adapter Policy (`Fiberchanneladapterpolicy`)
+
+```json
+"others": {
+  "error_detection_timeout":      2000,
+  "io_throttle_count":            256,
+  "lun_count":                    1024,
+  "lun_queue_depth":              20,
+  "resource_allocation_timeout":  10000
+}
+```
+
+#### Fibre Channel Network Policy (`Fiberchannelnetworkpolicy`)
+
+```json
+"others": {
+  "vsan_settings": { "id": 1, "default_vlan_id": 0 }
+}
+```
+
+#### Fibre Channel QoS Policy (`Fiberchannelqospolicy`)
+
+```json
+"others": {
+  "cos":                  3,
+  "burst":                10240,
+  "rate_limit":           0,
+  "max_data_field_size":  2112
+}
+```
+
 ---
 
 ### Templates
@@ -534,15 +760,26 @@ Templates bundle policies into a reusable unit that server profiles derive from.
   "organization":            "default",
   "bios_policy":             "Auto-BIOSPolicy",
   "boot_policy":             "Auto-BootPolicy",
+  "vmedia_policy":           "Auto-vMediaPolicy",
   "imc_access_policy":       "Auto-IMCAccessPolicy",
   "kvm_policy":              "Auto-KVMPolicy",
   "local_user_policy":       "Auto-LocalUserPolicy",
   "lan_connectivity_policy": "Auto-LANConnectivityPolicy",
+  "san_connectivity_policy": "Auto-SANConnectivityPolicy",
   "storage_policy":          "Auto-StoragePolicy",
   "power_policy":            "Auto-PowerPolicy",
-  "thermal_policy":          "Auto-ThermalPolicy"
+  "thermal_policy":          "Auto-ThermalPolicy",
+  "ipmi_over_lan_policy":    "Auto-IPMIOverLANPolicy",
+  "ldap_policy":             "Auto-LDAPPolicy",
+  "sol_policy":              "Auto-SerialOverLANPolicy",
+  "snmp_policy":             "Auto-SNMPPolicy",
+  "ssh_policy":              "Auto-SSHPolicy",
+  "syslog_policy":           "Auto-SyslogPolicy",
+  "firmware_policy":         "Auto-FirmwarePolicy"
 }]
 ```
+
+> Each key's value is the policy's `name` as defined in `intersight_server_policies`; it gets resolved to a MOID at deploy time. `lan_connectivity_policy`/`san_connectivity_policy` attach vNIC/vHBA policy groups; the individual Ethernet/FC Adapter/Network/QoS policies are referenced from *within* those, not listed here directly.
 
 ---
 
@@ -593,22 +830,31 @@ After running `python -m Python.gather_details`, the inventory is written to `Py
   "pools": {
     "ip_pools":   [ { "name": "...", "moid": "...", "organization": "...", "organization_moid": "..." } ],
     "mac_pools":  [ ... ],
-    "uuid_pools": [ ... ]
+    "uuid_pools": [ ... ],
+    "wwnn_pools": [ ... ],
+    "wwpn_pools": [ ... ]
   },
   "policies": {
     "chassis": {
       "power_policies":   [ { "name": "...", "moid": "...", "organization": "...", "organization_moid": "...", "others": { ... } } ],
       "thermal_policies": [ ... ]
     },
+    "domain": {
+      "multicast_policies": [ ... ],
+      "vlan_policies":       [ ... ]
+    },
     "server": {
-      "compute":    { "bios_policies": [...], "boot_policies": [...], "vmedia_policies": [...] },
-      "management": { "imc_policies": [...], "kvm_policies": [...], "local_user_policies": [...] },
-      "network":    { "ethernet_adapter_policies": [...], "lan_connectivity_policies": [...], ... },
-      "storage":    { "storage_policies": [...] }
+      "compute":    { "bios_policies": [...], "boot_policies": [...], "vmedia_policies": [...], "firmware_policies": [...] },
+      "management": { "imc_policies": [...], "kvm_policies": [...], "local_user_policies": [...],
+                       "ipmi_over_lan_policies": [...], "ldap_policies": [...], "sol_policies": [...],
+                       "snmp_policies": [...], "ssh_policies": [...], "syslog_policies": [...] },
+      "network":    { "ethernet_adapter_policies": [...], "lan_connectivity_policies": [...],
+                       "san_connectivity_policies": [...], ... },
+      "storage":    { "storage_policies": [...], "fc_adapter_policies": [...], "fc_network_policies": [...], "fc_qos_policies": [...] }
     }
   },
   "templates": { "chassis": [...], "domain": [...], "server": [...] },
-  "profiles":  { "server": [...] }
+  "profiles":  { "chassis": [...], "domain": [...], "server": [...] }
 }
 ```
 
@@ -630,7 +876,9 @@ The categories in `defaults.yaml` are:
 
 | Category | Components |
 |----------|-----------|
-| `policies` | `bios_policy`, `boot_policy`, `power_policy`, `thermal_policy`, `kvmpolicy`, `localuserpolicy`, `imcaccesspolicy`, `ethernetadapterpolicy`, `ethernetnetworkcontrolpolicy`, `ethernetnetworkpolicy`, `ethernetqospolicy`, `lanconnectivitypolicy`, `storagepolicy`, `vlans`, `vlanpolicy`, `multicastpolicy`, `vnicpolicy` |
-| `pools` | `ip_pool`, `mac_pool`, `uuid_pool` |
+| `policies` | `bios_policy`, `boot_policy`, `power_policy`, `thermal_policy`, `kvmpolicy`, `localuserpolicy`, `imcaccesspolicy`, `ethernetadapterpolicy`, `ethernetnetworkcontrolpolicy`, `ethernetnetworkpolicy`, `ethernetqospolicy`, `ethernetnetworkgrouppolicy`, `lanconnectivitypolicy`, `sanconnectivitypolicy`, `storagepolicy`, `fiberchanneladapterpolicy`, `fiberchannelnetworkpolicy`, `fiberchannelqospolicy`, `firmwarepolicy`, `ipmioverlanpolicy`, `ldappolicy`, `serialoverlanpolicy`, `snmppolicy`, `sshpolicy`, `syslogpolicy`, `vlans`, `vlanpolicy`, `multicastpolicy`, `vnicpolicy` |
+| `pools` | `ip_pool`, `mac_pool`, `uuid_pool`, `wwnn_pool`, `wwpn_pool` |
 | `profiles` | `server_profile`, `chassis_profile`, `domain_profile` |
 | `templates` | `server_template`, `chassis_template`, `domain_template` |
+
+> Note: `defaults.yaml`'s `profiles`/`templates` sections (including their `policy_bucket` lists) are currently informational only \u2014 no code reads `DefaultsLoader.get_defaults("profiles"|"templates", ...)`. The actual set of policies a template can attach is controlled by the hardcoded `policy_fields` list in [`Python/templates/server_profile_template.py`](Python/templates/server_profile_template.py).

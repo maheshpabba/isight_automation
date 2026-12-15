@@ -140,7 +140,7 @@ class IPPool:
                     "organization": self.get_org_name_by_moid(ip_pool.organization.moid) if ip_pool.organization else None,
                     "organization_moid": ip_pool.organization.moid if ip_pool.organization else None,
                     "others": {
-                        "ipv4_block": [{"_from": b._from, "size": b.size,"to":b.to} for b in getattr(ip_pool, "ip_v4_blocks", [])],
+                        "ipv4_blocks": [{"from": b._from, "size": b.size, "to": b.to} for b in getattr(ip_pool, "ip_v4_blocks", [])],
                         "ipv4_config": {
                             "gateway": getattr(ip_pool.ip_v4_config, "gateway", None),
                             "netmask": getattr(ip_pool.ip_v4_config, "netmask", None),

@@ -61,6 +61,8 @@ class EthernetAdapterPolicy:
                         "advanced_filter": getattr(p, 'advanced_filter', None),
                         "arfs_settings": getattr(p, 'arfs_settings', None),
                         "completion_queue_settings": getattr(p, 'completion_queue_settings', None),
+                        "geneve_enabled": getattr(p, 'geneve_enabled', None),
+                        "interrupt_scaling": getattr(p, 'interrupt_scaling', None),
                         "interrupt_settings": getattr(p, 'interrupt_settings', None),
                         "nvgre_settings": getattr(p, 'nvgre_settings', None),
                         "ptp_settings": getattr(p, 'ptp_settings', None),
@@ -70,6 +72,7 @@ class EthernetAdapterPolicy:
                         "rx_queue_settings": getattr(p, 'rx_queue_settings', None),
                         "tcp_offload_settings": getattr(p, 'tcp_offload_settings', None),
                         "tx_queue_settings": getattr(p, 'tx_queue_settings', None),
+                        "uplink_failback_timeout": getattr(p, 'uplink_failback_timeout', None),
                         "vxlan_settings": getattr(p, 'vxlan_settings', None)
                     }
                 }
@@ -97,6 +100,8 @@ class EthernetAdapterPolicy:
                             "advanced_filter": getattr(p, 'advanced_filter', None),
                             "arfs_settings": getattr(p, 'arfs_settings', None),
                             "completion_queue_settings": getattr(p, 'completion_queue_settings', None),
+                            "geneve_enabled": getattr(p, 'geneve_enabled', None),
+                            "interrupt_scaling": getattr(p, 'interrupt_scaling', None),
                             "interrupt_settings": getattr(p, 'interrupt_settings', None),
                             "nvgre_settings": getattr(p, 'nvgre_settings', None),
                             "ptp_settings": getattr(p, 'ptp_settings', None),
@@ -106,6 +111,7 @@ class EthernetAdapterPolicy:
                             "rx_queue_settings": getattr(p, 'rx_queue_settings', None),
                             "tcp_offload_settings": getattr(p, 'tcp_offload_settings', None),
                             "tx_queue_settings": getattr(p, 'tx_queue_settings', None),
+                            "uplink_failback_timeout": getattr(p, 'uplink_failback_timeout', None),
                             "vxlan_settings": getattr(p, 'vxlan_settings', None)
                         }
                     })

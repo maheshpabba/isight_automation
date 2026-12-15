@@ -91,7 +91,9 @@ class LDAPPolicy:
                     "organization_moid": p.organization.moid if p.organization else None,
                     "others": {
                         "enabled": getattr(p, 'enabled', None),
-                        "enable_dns": getattr(p, 'enable_dns', None)
+                        "enable_dns": getattr(p, 'enable_dns', None),
+                        "base_properties": getattr(p, 'base_properties', None),
+                        "providers": getattr(p, 'providers', None)
                     }
                 })
             return out

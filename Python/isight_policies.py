@@ -46,14 +46,37 @@ def _policy_key(k):
     return re.sub(r'policy$', '', k.lower().replace('_', '').replace(' ', ''))
 
 
+_CATEGORY_DEPLOY_FLAG = {
+    "chassis": "deploy_chassis_policies",
+    "domain": "deploy_domain_policies",
+    "server": "deploy_server_policies",
+}
+
+
+def _get_policy_category(policy_type):
+    """Determine which category (chassis/domain/server) a config.json policy_type key belongs to,
+    by matching its normalized name against the classes registered in PROFILE_POLICY_MAP."""
+    key = _policy_key(policy_type)
+    if key in {_policy_key(c.__name__) for c in PROFILE_POLICY_MAP["chassis"]}:
+        return "chassis"
+    if key in {_policy_key(c.__name__) for c in PROFILE_POLICY_MAP["domain"]}:
+        return "domain"
+    server_keys = set()
+    for classes in PROFILE_POLICY_MAP["server"].values():
+        server_keys.update(_policy_key(c.__name__) for c in classes)
+    if key in server_keys:
+        return "server"
+    return "server"  # unknown policy types default to the server category
+
+
 class IntersightPolicies(IntersightBase):
     def __init__(self, deployment=None, endpoint=None):
         super().__init__(deployment, endpoint)
 
     def __call__(self, queue=None):
         config = load_config()
-        if not config.get("deploy_server_policies", False):
-            logging.info("deploy_server_policies is false in config.json — skipping policy deployment.")
+        if not any(config.get(flag, False) for flag in _CATEGORY_DEPLOY_FLAG.values()):
+            logging.info("All deploy_*_policies flags are false in config.json — skipping policy deployment.")
             return
 
         policies_config = config.get("intersight_server_policies", {})
@@ -63,6 +86,11 @@ class IntersightPolicies(IntersightBase):
 
         logging.info("Starting policy deployment...")
         for policy_type, policy_list in policies_config.items():
+            category = _get_policy_category(policy_type)
+            deploy_flag = _CATEGORY_DEPLOY_FLAG[category]
+            if not config.get(deploy_flag, False):
+                logging.info(f"{deploy_flag} is false — skipping {policy_type} ({category} policy).")
+                continue
             for policy_data in policy_list:
                 policy_name = policy_data.get("name", "Unknown")
                 if self.policy_exists(policy_type, policy_name):
