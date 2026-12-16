@@ -180,11 +180,14 @@ class ServerProfileManager:
 
     def get_server_profiles(self, name=None):
         try:
+            # _check_return_type=False: some live profiles return null for fields the SDK's
+            # generated model declares as non-nullable (e.g. server_reservation), which otherwise
+            # raises ApiTypeError/ApiValueError during response deserialization of the whole list.
             if name:
                 odata = {"filter": f"Name eq '{name}'"}
-                response = self.api_instance.get_server_profile_list(**odata)
+                response = self.api_instance.get_server_profile_list(_check_return_type=False, **odata)
             else:
-                response = self.api_instance.get_server_profile_list()
+                response = self.api_instance.get_server_profile_list(_check_return_type=False)
             result = []
             for item in (response.results if hasattr(response, 'results') else []):
                 d = item.to_dict() if hasattr(item, 'to_dict') else item
@@ -201,7 +204,7 @@ class ServerProfileManager:
                     'others': {'policy_bucket': d.get('policy_bucket')} if 'policy_bucket' in d else {}
                 })
             return result
-        except intersight.ApiException as e:
+        except Exception as e:
             logging.error(f"Error fetching server profiles: {e}")
             return []
 

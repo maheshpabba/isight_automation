@@ -46,7 +46,7 @@
     "deploy_domain_profiles": false,
     "deploy_server_profiles": false,
 
-    "inventory_output_path": "./inventory",
+    "inventory_output_path": "./Python/inventory",
     "intersight_pools": {
         "ip_pool": [
             {

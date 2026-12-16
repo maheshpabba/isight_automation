@@ -81,20 +81,32 @@ class IntersightTemplates(IntersightBase):
         """
         Retrieve all templates from the Intersight API.
         If `section` is given ('chassis', 'domain', or 'server'), only that category is fetched.
+        Each category is isolated so a failure in one doesn't lose data already fetched for the
+        others, and this never returns None.
         """
-        try:
-            templates = {}
-            if not section or section == "chassis":
+        templates = {}
+        if not section or section == "chassis":
+            try:
                 templates["chassis"] = ChassisProfileTemplateManager(self.client).get_chassis_profile_template_list()
-            if not section or section == "domain":
+            except Exception as e:
+                logging.error(f"Error retrieving chassis templates: {e}")
+                logging.error(traceback.format_exc())
+                templates["chassis"] = []
+        if not section or section == "domain":
+            try:
                 templates["domain"] = DomainProfileTemplateManager(self.client).get_domain_profile_template_list()
-            if not section or section == "server":
+            except Exception as e:
+                logging.error(f"Error retrieving domain templates: {e}")
+                logging.error(traceback.format_exc())
+                templates["domain"] = []
+        if not section or section == "server":
+            try:
                 templates["server"] = ServerProfileTemplateManager(self.client).get_server_profile_template_list()
-            return templates
-        except Exception as e:
-            logging.error(f"Error retrieving templates: {e}")
-            logging.error(traceback.format_exc())
-            return None
+            except Exception as e:
+                logging.error(f"Error retrieving server templates: {e}")
+                logging.error(traceback.format_exc())
+                templates["server"] = []
+        return templates
 
     def create_template(self, template_type, template_data):
         tt = _template_key(template_type)  # e.g. "ServerTemplate" → "server template"

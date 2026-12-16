@@ -178,7 +178,7 @@ If `-config` is omitted, `config.json` at the repo root is used. Relative paths 
 
 ### Generate Inventory (Python)
 
-Fetches all Intersight resources and saves them to `Python/inventory/inventory.json`.
+Fetches all Intersight resources and saves them to `inventory.json` under the directory set by `inventory_output_path` in `config.json` (default: `./Python/inventory`).
 
 ```bash
 python -m Python.gather_details
@@ -186,14 +186,20 @@ python -m Python.gather_details
 
 Control what is fetched via the `fetch_*` flags in `config.json`.
 
-The following files are also written individually during the fetch:
+Relative `inventory_output_path` values are resolved against the active config file's directory (not the current working directory), so a site-specific config (see [Using a Custom Config File](#using-a-custom-config-file)) can keep its own inventory output alongside it, e.g.:
+
+```json
+"inventory_output_path": "./chicago-inventory"
+```
+
+The following files are also written individually during the fetch (paths relative to `inventory_output_path`):
 
 | File | Contents |
 |------|----------|
-| `Python/inventory/inventory.json` | Full consolidated inventory |
-| `Python/inventory/organizations.json` | Organizations and resource groups |
-| `Python/inventory/compute.json` | Servers (blades + rack) |
-| `Python/inventory/fis.json` | Fabric Interconnects |
+| `inventory.json` | Full consolidated inventory |
+| `organizations.json` | Organizations and resource groups |
+| `compute.json` | Servers (blades + rack) |
+| `fis.json` | Fabric Interconnects |
 
 ### Deploy Pools (Python)
 
@@ -314,7 +320,7 @@ python -m Python.deploy
 To run a full fetch-then-deploy cycle:
 
 ```bash
-python -m Python.gather_details   # fetch current state → Python/inventory/
+python -m Python.gather_details   # fetch current state → inventory_output_path (default: Python/inventory/)
 python -m Python.deploy           # deploy based on config.json toggles
 ```
 
@@ -812,7 +818,7 @@ To assign a profile to a specific server, set the server serial or moid in `node
 
 ## Inventory Output
 
-After running `python -m Python.gather_details`, the inventory is written to `Python/inventory/inventory.json` with the following structure:
+After running `python -m Python.gather_details`, the inventory is written to `<inventory_output_path>/inventory.json` (default: `Python/inventory/inventory.json`) with the following structure:
 
 ```json
 {

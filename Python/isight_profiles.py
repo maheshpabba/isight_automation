@@ -175,20 +175,32 @@ class IntersightProfiles(IntersightBase):
         """
         Retrieve all profiles from the Intersight API.
         If `section` is given ('chassis', 'domain', or 'server'), only that category is fetched.
+        Each category is isolated so a failure in one (e.g. an SDK/API deserialization mismatch)
+        doesn't lose data already fetched for the others, and this never returns None.
         """
-        try:
-            profiles = {}
-            if not section or section == "chassis":
+        profiles = {}
+        if not section or section == "chassis":
+            try:
                 profiles["chassis"] = ChassisProfileManager(self.client).get_chassis_profiles()
-            if not section or section == "domain":
+            except Exception as e:
+                logging.error(f"Error retrieving chassis profiles: {e}")
+                logging.error(traceback.format_exc())
+                profiles["chassis"] = []
+        if not section or section == "domain":
+            try:
                 profiles["domain"] = DomainProfileManager(self.client).get_domain_profiles()
-            if not section or section == "server":
+            except Exception as e:
+                logging.error(f"Error retrieving domain profiles: {e}")
+                logging.error(traceback.format_exc())
+                profiles["domain"] = []
+        if not section or section == "server":
+            try:
                 profiles["server"] = ServerProfileManager(self.client).get_server_profiles()
-            return profiles
-        except Exception as e:
-            logging.error(f"Error retrieving profiles: {e}")
-            logging.error(traceback.format_exc())
-            return None
+            except Exception as e:
+                logging.error(f"Error retrieving server profiles: {e}")
+                logging.error(traceback.format_exc())
+                profiles["server"] = []
+        return profiles
 
     def create_profile(self, profile_type, profile_data):
         pt = _profile_key(profile_type)  # e.g. "ServerProfile" → "server profile"

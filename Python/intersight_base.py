@@ -12,7 +12,6 @@ import traceback
 _PKG_DIR = os.path.dirname(os.path.abspath(__file__))
 _REPO_DIR = os.path.dirname(_PKG_DIR)
 _CONFIG_FILE = os.path.join(_REPO_DIR, "config.json")
-_INVENTORY_DIR = os.path.join(_PKG_DIR, "inventory")
 
 
 # Populated once by gather_details after the org list is fetched.
@@ -165,6 +164,12 @@ class IntersightBase(iAuthentication):
         proxy_cfg = config.get("proxy", {})
         proxy = proxy_cfg.get("https_proxy") or proxy_cfg.get("http_proxy") or None
 
+        # Resolve inventory output directory relative to the active config file's directory
+        inventory_output_path = config.get("inventory_output_path", "./inventory").strip() or "./inventory"
+        if not os.path.isabs(inventory_output_path):
+            inventory_output_path = os.path.normpath(os.path.join(os.path.dirname(_CONFIG_FILE), inventory_output_path))
+        self.inventory_dir = inventory_output_path
+
         super().__init__(
             api_key=config["api_key_id"],
             api_secret=secret_key,
@@ -176,16 +181,16 @@ class IntersightBase(iAuthentication):
         logging.info(f"Initialized {self.__class__.__name__}")
 
     def _save_to_file(self, data, filename):
-        """Save data to JSON in Python/inventory/."""
-        os.makedirs(_INVENTORY_DIR, exist_ok=True)
-        file_path = os.path.join(_INVENTORY_DIR, filename)
+        """Save data to JSON in this instance's inventory_dir (config.json's inventory_output_path)."""
+        os.makedirs(self.inventory_dir, exist_ok=True)
+        file_path = os.path.join(self.inventory_dir, filename)
         with open(file_path, "w") as f:
             json.dump(data, f, indent=4, default=self._default_serializer)
         logging.debug(f"Saved {file_path}")
 
     def _load_from_file(self, filename):
-        """Load JSON from Python/inventory/."""
-        file_path = os.path.join(_INVENTORY_DIR, filename)
+        """Load JSON from this instance's inventory_dir (config.json's inventory_output_path)."""
+        file_path = os.path.join(self.inventory_dir, filename)
         try:
             with open(file_path, "r") as f:
                 return json.load(f)

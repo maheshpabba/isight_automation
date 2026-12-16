@@ -348,17 +348,17 @@ class IsightGatherDetails(IntersightBase):
         policies_instance = IntersightPolicies()
         if config.get("fetch_chassis_policies", True):
             logging.info("Fetching Chassis Policies...")
-            policies.update(policies_instance.get_all_policies(section="chassis"))
+            policies.update(policies_instance.get_all_policies(section="chassis") or {})
         else:
             logging.info("Skipping chassis policies fetch (fetch_chassis_policies is false).")
         if config.get("fetch_domain_policies", True):
             logging.info("Fetching Domain Policies...")
-            policies.update(policies_instance.get_all_policies(section="domain"))
+            policies.update(policies_instance.get_all_policies(section="domain") or {})
         else:
             logging.info("Skipping domain policies fetch (fetch_domain_policies is false).")
         if config.get("fetch_server_policies", True):
             logging.info("Fetching Server Policies...")
-            policies.update(policies_instance.get_all_policies(section="server"))
+            policies.update(policies_instance.get_all_policies(section="server") or {})
         else:
             logging.info("Skipping server policies fetch (fetch_server_policies is false).")
         self.inventory["policies"] = policies
@@ -367,17 +367,17 @@ class IsightGatherDetails(IntersightBase):
         templates_instance = IntersightTemplates()
         if config.get("fetch_chassis_templates", True):
             logging.info("Fetching Chassis Templates...")
-            templates.update(templates_instance.get_all_templates(section="chassis"))
+            templates.update(templates_instance.get_all_templates(section="chassis") or {})
         else:
             logging.info("Skipping chassis templates fetch (fetch_chassis_templates is false).")
         if config.get("fetch_domain_templates", True):
             logging.info("Fetching Domain Templates...")
-            templates.update(templates_instance.get_all_templates(section="domain"))
+            templates.update(templates_instance.get_all_templates(section="domain") or {})
         else:
             logging.info("Skipping domain templates fetch (fetch_domain_templates is false).")
         if config.get("fetch_server_templates", True):
             logging.info("Fetching Server Templates...")
-            templates.update(templates_instance.get_all_templates(section="server"))
+            templates.update(templates_instance.get_all_templates(section="server") or {})
         else:
             logging.info("Skipping server templates fetch (fetch_server_templates is false).")
         self.inventory["templates"] = templates
@@ -386,24 +386,24 @@ class IsightGatherDetails(IntersightBase):
         profiles_instance = IntersightProfiles()
         if config.get("fetch_chassis_profiles", True):
             logging.info("Fetching Chassis Profiles...")
-            profiles.update(profiles_instance.get_all_profiles(section="chassis"))
+            profiles.update(profiles_instance.get_all_profiles(section="chassis") or {})
         else:
             logging.info("Skipping chassis profiles fetch (fetch_chassis_profiles is false).")
         if config.get("fetch_domain_profiles", True):
             logging.info("Fetching Domain Profiles...")
-            profiles.update(profiles_instance.get_all_profiles(section="domain"))
+            profiles.update(profiles_instance.get_all_profiles(section="domain") or {})
         else:
             logging.info("Skipping domain profiles fetch (fetch_domain_profiles is false).")
         if config.get("fetch_server_profiles", True):
             logging.info("Fetching Server Profiles...")
-            profiles.update(profiles_instance.get_all_profiles(section="server"))
+            profiles.update(profiles_instance.get_all_profiles(section="server") or {})
         else:
             logging.info("Skipping server profiles fetch (fetch_server_profiles is false).")
         self.inventory["profiles"] = profiles
 
         self.inventory["node_profile_mapping"] = self.build_node_profile_mapping()
         self._save_to_file(self.inventory, "inventory.json")
-        logging.info("Intersight inventory saved to Python/inventory/inventory.json")
+        logging.info(f"Intersight inventory saved to {os.path.join(self.inventory_dir, 'inventory.json')}")
 
     def build_node_profile_mapping(self):
         """

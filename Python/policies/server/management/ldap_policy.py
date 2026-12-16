@@ -59,7 +59,14 @@ class LDAPPolicy:
 
     def get_ldap_policy(self, policy_name):
         odata = {"filter": f"Name eq '{policy_name}'"}
-        policies = self.api_instance.get_iam_ldap_policy_list(**odata)
+        # _check_return_type=False: some live LDAP policies (e.g. built-in org defaults) return
+        # values like nested_group_search_depth=0 that the SDK's generated model rejects (>= 1),
+        # which otherwise raises ApiValueError during response deserialization of the whole list.
+        try:
+            policies = self.api_instance.get_iam_ldap_policy_list(_check_return_type=False, **odata)
+        except Exception as e:
+            logging.error(f"Exception when calling IamApi->get_iam_ldap_policy_list: {e}")
+            return None
         if policies.results and len(policies.results) > 0:
             p = policies.results[0]
             return {
@@ -80,7 +87,7 @@ class LDAPPolicy:
 
     def get_all_ldap_policies(self):
         try:
-            policies = self.api_instance.get_iam_ldap_policy_list()
+            policies = self.api_instance.get_iam_ldap_policy_list(_check_return_type=False)
             out = []
             for p in (policies.results or []):
                 out.append({
@@ -97,6 +104,6 @@ class LDAPPolicy:
                     }
                 })
             return out
-        except intersight.ApiException as e:
+        except Exception as e:
             logging.error(f"Exception when calling IamApi->get_iam_ldap_policy_list: {e}")
             return []
