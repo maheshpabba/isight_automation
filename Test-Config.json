@@ -1,5 +1,5 @@
 {
-    "api_key_id": "659eb6be75646133013d1368/674e13b3756461310106c36f/6a79ed97756461310195da7e",
+    "api_key_id": "YOUR_API_KEY_ID_HERE",
     "api_private_key": "./Intersight-SecretKey.txt",
     "endpoint": "https://intersight.com",
     "api_uri": "https://intersight.com/api/v1",

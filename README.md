@@ -86,13 +86,22 @@ All configuration lives in **`config.json`** at the repo root. Edit this file be
 ```json
 {
   "api_key_id": "YOUR_API_KEY_ID_HERE",
-  "api_private_key": "./Ansible/Intersight-SecretKey.txt"
+  "api_private_key": "./Intersight-SecretKey.txt"
 }
 ```
 
-Place your Intersight private key at `Ansible/Intersight-SecretKey.txt`, or change `api_private_key` to an absolute path.
+Place your Intersight private key at `Intersight-SecretKey.txt` (repo root, or next to whatever `-config` file you're using), or change `api_private_key` to an absolute path. `*.txt` is gitignored so this file is never committed.
 
 To generate an API key: **Intersight UI → Settings → API Keys → Generate API Key**.
+
+**Never commit real credentials.** Keep `api_key_id` in `config.json` as the `YOUR_API_KEY_ID_HERE` placeholder and set it locally via environment variable instead — `load_config()` prefers these over the file if set:
+
+```bash
+export INTERSIGHT_API_KEY_ID="<your real api key id>"
+export INTERSIGHT_API_PRIVATE_KEY="/path/to/your/Intersight-SecretKey.txt"   # optional, overrides api_private_key
+```
+
+If you've previously committed a real `api_key_id` to git (even if you've since redacted the current file), it still exists in git history and must be treated as compromised — regenerate/rotate the key in **Intersight UI → Settings → API Keys** and delete the old one.
 
 ### Toggle Flags
 

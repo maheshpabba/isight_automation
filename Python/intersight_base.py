@@ -117,14 +117,28 @@ def build_payload(resource_data: dict, category: str, component: str) -> dict:
 
 
 def load_config():
-    """Load the active config JSON (config.json by default, or the path set via set_config_file())."""
+    """Load the active config JSON (config.json by default, or the path set via set_config_file()).
+
+    `api_key_id` and `api_private_key` may be overridden via the INTERSIGHT_API_KEY_ID and
+    INTERSIGHT_API_PRIVATE_KEY environment variables, so real credentials never need to be
+    committed to a tracked config.json — keep a placeholder there and set these env vars locally.
+    """
     if not os.path.exists(_CONFIG_FILE):
         raise FileNotFoundError(
             f"config.json not found at {_CONFIG_FILE}. "
             "Copy it from the template and fill in your Intersight API credentials."
         )
     with open(_CONFIG_FILE, "r") as f:
-        return json.load(f)
+        config = json.load(f)
+
+    env_api_key_id = os.environ.get("INTERSIGHT_API_KEY_ID")
+    if env_api_key_id:
+        config["api_key_id"] = env_api_key_id
+    env_api_private_key = os.environ.get("INTERSIGHT_API_PRIVATE_KEY")
+    if env_api_private_key:
+        config["api_private_key"] = env_api_private_key
+
+    return config
 
 
 def set_config_file(path: str) -> None:
