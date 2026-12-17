@@ -4,6 +4,7 @@ from intersight.model.policy_abstract_policy_relationship import PolicyAbstractP
 from intersight.model.organization_organization_relationship import OrganizationOrganizationRelationship
 from intersight.model.compute_physical_relationship import ComputePhysicalRelationship
 from intersight.api import organization_api
+from ..intersight_base import normalize_sdk_result
 import intersight
 import sys
 import logging
@@ -190,7 +191,7 @@ class ServerProfileManager:
                 response = self.api_instance.get_server_profile_list(_check_return_type=False)
             result = []
             for item in (response.results if hasattr(response, 'results') else []):
-                d = item.to_dict() if hasattr(item, 'to_dict') else item
+                d = normalize_sdk_result(item)
                 org = d.get('organization', {})
                 assigned = d.get('assigned_server') or {}
                 result.append({

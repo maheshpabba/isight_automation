@@ -40,6 +40,27 @@ def _is_moid(value) -> bool:
     return isinstance(value, str) and len(value) == 24 and all(c in '0123456789abcdef' for c in value.lower())
 
 
+def normalize_sdk_result(item):
+    """Convert an SDK API result item to a snake_case dict, whether it's a typed model object
+    (whose .to_dict() already returns snake_case) or a raw dict with PascalCase keys (what you get
+    back when a call is made with _check_return_type=False to work around an overly strict SDK
+    response model — e.g. a non-nullable field that the live API legitimately returns as null)."""
+    if hasattr(item, 'to_dict'):
+        return item.to_dict()
+    if isinstance(item, dict):
+        def to_snake(name):
+            return re.sub(r'(?<!^)(?=[A-Z])', '_', name).lstrip('_').lower()
+
+        def convert(obj):
+            if isinstance(obj, dict):
+                return {to_snake(k): convert(v) for k, v in obj.items()}
+            if isinstance(obj, list):
+                return [convert(v) for v in obj]
+            return obj
+        return convert(item)
+    return {}
+
+
 def resolve_org_moid(org_api_instance, name_or_moid: str = None):
     """Resolve an organization name to its moid; pass through unchanged if already a moid."""
     name_or_moid = (name_or_moid or "default").strip()

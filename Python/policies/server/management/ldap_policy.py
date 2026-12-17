@@ -3,6 +3,7 @@ from intersight.model.iam_ldap_policy import IamLdapPolicy
 from intersight.model.iam_ldap_base_properties import IamLdapBaseProperties
 from intersight.api import iam_api, organization_api
 from ....defaults import DefaultsLoader
+from ....intersight_base import normalize_sdk_result
 import intersight
 import logging
 
@@ -68,17 +69,18 @@ class LDAPPolicy:
             logging.error(f"Exception when calling IamApi->get_iam_ldap_policy_list: {e}")
             return None
         if policies.results and len(policies.results) > 0:
-            p = policies.results[0]
+            p = normalize_sdk_result(policies.results[0])
+            organization = p.get('organization') or {}
             return {
-                "name": p.name,
-                "moid": p.moid,
-                "description": p.description,
-                "organization": self.get_org_name_by_moid(p.organization.moid) if p.organization else None,
-                "organization_moid": p.organization.moid if p.organization else None,
+                "name": p.get('name'),
+                "moid": p.get('moid'),
+                "description": p.get('description'),
+                "organization": self.get_org_name_by_moid(organization.get('moid')) if organization.get('moid') else None,
+                "organization_moid": organization.get('moid'),
                 "others": {
-                    "enabled": getattr(p, 'enabled', None),
-                    "enable_dns": getattr(p, 'enable_dns', None),
-                    "base_properties": getattr(p, 'base_properties', None)
+                    "enabled": p.get('enabled'),
+                    "enable_dns": p.get('enable_dns'),
+                    "base_properties": p.get('base_properties')
                 }
             }
         else:
@@ -89,18 +91,20 @@ class LDAPPolicy:
         try:
             policies = self.api_instance.get_iam_ldap_policy_list(_check_return_type=False)
             out = []
-            for p in (policies.results or []):
+            for raw in (policies.results or []):
+                p = normalize_sdk_result(raw)
+                organization = p.get('organization') or {}
                 out.append({
-                    "name": p.name,
-                    "moid": p.moid,
-                    "description": p.description,
-                    "organization": self.get_org_name_by_moid(p.organization.moid) if p.organization else None,
-                    "organization_moid": p.organization.moid if p.organization else None,
+                    "name": p.get('name'),
+                    "moid": p.get('moid'),
+                    "description": p.get('description'),
+                    "organization": self.get_org_name_by_moid(organization.get('moid')) if organization.get('moid') else None,
+                    "organization_moid": organization.get('moid'),
                     "others": {
-                        "enabled": getattr(p, 'enabled', None),
-                        "enable_dns": getattr(p, 'enable_dns', None),
-                        "base_properties": getattr(p, 'base_properties', None),
-                        "providers": getattr(p, 'providers', None)
+                        "enabled": p.get('enabled'),
+                        "enable_dns": p.get('enable_dns'),
+                        "base_properties": p.get('base_properties'),
+                        "providers": p.get('providers')
                     }
                 })
             return out
